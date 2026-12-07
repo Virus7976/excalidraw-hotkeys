@@ -1236,6 +1236,24 @@ export default class ExcalidrawHotkeys extends Plugin {
 		await this.saveData(this.settings);
 	}
 
+	/**
+	 * True when a key goes to the drawing: it comes from inside the active drawing (or from the
+	 * page itself), and no window, menu or list of suggestions is open. A drawing can be the active
+	 * tab while the keyboard is in Settings or a side bar; those keys belong to them.
+	 */
+	private keysInDrawing(e: KeyboardEvent): boolean {
+		const view = this.app.workspace.getActiveViewOfType(ItemView);
+		if (!view || view.getViewType() !== "excalidraw") return false;
+		const target = e.target as Node | null;
+		// Not instanceof: a pop-out window has its own Node.
+		if (!target || typeof target.nodeType !== "number") return false;
+		const doc = target.nodeType === Node.DOCUMENT_NODE ? (target as Document) : target.ownerDocument;
+		if (!doc || doc !== view.containerEl.ownerDocument) return false;
+		if (doc.querySelector(".modal-container, .menu, .suggestion-container")) return false;
+		if (view.containerEl.contains(target)) return true;
+		return target === doc || target === doc.body || target === doc.documentElement;
+	}
+
 	/** Null unless an Excalidraw drawing is active and no text is being typed. */
 	private context(): Ctx | null {
 		const view = this.app.workspace.getActiveViewOfType(ItemView);
@@ -1323,6 +1341,12 @@ export default class ExcalidrawHotkeys extends Plugin {
 	private onKeyDown(e: KeyboardEvent) {
 		if (!this.keyboardHere()) return;
 		this.pressed.add(e.code);
+		// Keys for Settings, a side bar, a menu or a pop-up are not ours: leave them alone.
+		if (!this.keysInDrawing(e)) {
+			this.endLeader();
+			this.stopWhichKey();
+			return;
+		}
 		if (this.leader) return this.onLeaderKey(e);
 		if (isModifierCode(e.code)) {
 			if (!e.repeat) this.armWhichKey(e);
