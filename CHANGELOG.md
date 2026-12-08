@@ -1,5 +1,9 @@
 # What's new
 
+## 0.9.3 (8 Dec 2026)
+
+**Side bars keep their keys after Alt+Tab.** After you switch windows, the cursor can land on the bare page while a drawing is the active tab. The drawing then took keys like J and K, even though you were working in a side bar. Now a key on the bare page goes to the drawing only if the drawing had the keyboard last.
+
 ## 0.9.2 (7 Dec 2026)
 
 **Keys go where your keyboard is.** Before, a drawing in the active tab took keys like G, R and D, even when you were in Settings, a side bar, a menu or a pop-up. G showed "Select something else, then repeat", and other plugins did not get the key. Now the drawing keys work only when the drawing has the keyboard. Settings, side bars, menus and other plugins get their keys again.

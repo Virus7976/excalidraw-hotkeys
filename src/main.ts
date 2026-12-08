@@ -1075,6 +1075,11 @@ export default class ExcalidrawHotkeys extends Plugin {
 		});
 
 		this.registerDomEvent(window, "keydown", (e) => this.onKeyDown(e), { capture: true });
+		// Where the keyboard was last: a drawing, or somewhere else (a side bar, for example).
+		this.registerDomEvent(window, "focusin", (e) => {
+			const t = e.target as HTMLElement | null;
+			if (t && t !== t.ownerDocument?.body) this.lastFocusInDrawing = !!t.closest?.(".workspace-leaf-content[data-type='excalidraw']");
+		});
 		this.registerDomEvent(window, "keyup", (e) => this.onKeyUp(e), { capture: true });
 		this.registerDomEvent(window, "blur", () => {
 			this.pressed.clear();
@@ -1241,6 +1246,9 @@ export default class ExcalidrawHotkeys extends Plugin {
 	 * page itself), and no window, menu or list of suggestions is open. A drawing can be the active
 	 * tab while the keyboard is in Settings or a side bar; those keys belong to them.
 	 */
+	/** True when the last element with the keyboard was inside a drawing. */
+	private lastFocusInDrawing = true;
+
 	private keysInDrawing(e: KeyboardEvent): boolean {
 		const view = this.app.workspace.getActiveViewOfType(ItemView);
 		if (!view || view.getViewType() !== "excalidraw") return false;
@@ -1251,7 +1259,9 @@ export default class ExcalidrawHotkeys extends Plugin {
 		if (!doc || doc !== view.containerEl.ownerDocument) return false;
 		if (doc.querySelector(".modal-container, .menu, .suggestion-container")) return false;
 		if (view.containerEl.contains(target)) return true;
-		return target === doc || target === doc.body || target === doc.documentElement;
+		// A key on the bare page (after Alt+Tab, for example) belongs to the drawing only if the keyboard
+		// was last in the drawing. Last in a side bar: the side bar keeps its keys.
+		return (target === doc || target === doc.body || target === doc.documentElement) && this.lastFocusInDrawing;
 	}
 
 	/** Null unless an Excalidraw drawing is active and no text is being typed. */
