@@ -299,6 +299,22 @@
 }
 
 /* No room beside Excalidraw's row: the island sits just above the row's left end. */
+/* Excalidraw 2.30 and later: its bottom row is 32px high, with 32px buttons and no padding. */
+.excalidraw .Island.ekh-preset-bar.is-region {
+	height: 32px;
+	padding: 0 2px;
+}
+
+.excalidraw .Island.ekh-preset-bar.is-region .ekh-preset {
+	height: 28px;
+	min-width: 28px;
+}
+
+/* So a lifted bar sits just above this row. */
+.excalidraw .exc-region-row:has(> .ekh-preset-bar.is-lifted) {
+	position: relative;
+}
+
 .excalidraw .Island.ekh-preset-bar.is-lifted {
 	position: absolute;
 	left: 0;

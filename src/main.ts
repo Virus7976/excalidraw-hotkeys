@@ -4263,7 +4263,9 @@ export default class ExcalidrawHotkeys extends Plugin {
 		// One more island in Excalidraw's own bottom row, so it looks and sits like the zoom and undo buttons.
 		// Without that row, it floats at the bottom of the drawing.
 		const root = on ? (view?.contentEl.querySelector<HTMLElement>(".excalidraw") ?? null) : null;
-		const row = root?.querySelector<HTMLElement>(".App-bottom-bar") ?? root?.querySelector<HTMLElement>(".layer-ui__wrapper__footer-left .Stack_horizontal") ?? null;
+		// Excalidraw 2.30 and later: a row of "region items". Older: the bottom bar or the footer stack.
+		const region = root?.querySelector<HTMLElement>(".exc-region-bottom-left .exc-region-row") ?? null;
+		const row = region ?? root?.querySelector<HTMLElement>(".App-bottom-bar") ?? root?.querySelector<HTMLElement>(".layer-ui__wrapper__footer-left .Stack_horizontal") ?? null;
 		const host = row ?? root;
 		const st = this.settings;
 		const key = host ? `${st.presets.map((p) => (p ? `${p.name}|${p.style.stroke}|${p.style.fill}` : "")).join(";")}#${st.recentColours.join(",")}#${st.barCommands.join(",")}` : "";
@@ -4273,6 +4275,7 @@ export default class ExcalidrawHotkeys extends Plugin {
 		this.barKey = key;
 		if (!host) return;
 		const bar = host.createDiv({ cls: `Island ekh-preset-bar ${row ? "is-docked" : "is-floating"}` });
+		if (region) bar.addClasses(["exc-region-item", "exc-region-item--rigid", "is-region"]);
 		// Keep the drawing's focus and selection when the bar is tapped.
 		bar.addEventListener("pointerdown", (e) => e.preventDefault());
 		// The island stays still; this strip inside it scrolls when there is more than fits.
@@ -4358,11 +4361,12 @@ fitBar() {
 		const prev = bar.previousElementSibling?.getBoundingClientRect();
 		const row = bar.parentElement?.getBoundingClientRect();
 		const left = bar.hasClass("is-docked") && prev ? prev.right + 4 : bar.getBoundingClientRect().left;
-		const top = row && bar.hasClass("is-docked") ? row.bottom - 40 : bar.getBoundingClientRect().top;
+		const high = bar.offsetHeight || 40;
+		const top = row && bar.hasClass("is-docked") ? row.bottom - high : bar.getBoundingClientRect().top;
 		let right = view.right - 8;
 		const sr = bar.doc.body.querySelector<HTMLElement>(".status-bar")?.getBoundingClientRect();
 		// Obsidian's status bar floats over the bottom right of the drawing: stop before it.
-		if (sr && sr.width > 0 && sr.top < top + 40 && sr.bottom > top) right = Math.min(right, sr.left - 8);
+		if (sr && sr.width > 0 && sr.top < top + high && sr.bottom > top) right = Math.min(right, sr.left - 8);
 		const need = strip.scrollWidth + 8;
 		const room = right - left;
 		// No room beside the row: sit just above it instead, in the same style.
@@ -4390,7 +4394,10 @@ fitBar() {
 	 */
 	private mountMenuButton(root: HTMLElement): boolean {
 		// Phone: the top row. Computer and tablet: the column of Obsidian tools on the right.
-		const row = root.querySelector<HTMLElement>(".excalidraw-ui-top-right:not(.library-and-pen), .tray-misc-tools-container");
+		// Excalidraw 2.30 and later: .obsidian-right-toolbar-actions. Older: the other two.
+		const row =
+			root.querySelector<HTMLElement>(".obsidian-right-toolbar-actions") ??
+			root.querySelector<HTMLElement>(".excalidraw-ui-top-right:not(.library-and-pen), .tray-misc-tools-container");
 		if (!row) return false;
 		if (this.barEl?.parentElement === row) return true;
 		this.barEl?.remove();

@@ -1,5 +1,9 @@
 # What's new
 
+## 0.9.4 (13 Dec 2026)
+
+**Works with Excalidraw 2.30.** The new Excalidraw changed the names of its bottom row and its right-hand tool column. The preset bar could not find its place, so it floated in the wrong spot. Now the bar sits in the bottom row again, beside zoom and undo. The ⚡ button (phones and tablets) is back in the right-hand tool column. Older Excalidraw versions still work.
+
 ## 0.9.3 (8 Dec 2026)
 
 **Side bars keep their keys after Alt+Tab.** After you switch windows, the cursor can land on the bare page while a drawing is the active tab. The drawing then took keys like J and K, even though you were working in a side bar. Now a key on the bare page goes to the drawing only if the drawing had the keyboard last.
