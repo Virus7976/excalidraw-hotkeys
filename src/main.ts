@@ -743,15 +743,51 @@ function shapeArrow(el: El, a: [number, number], b: [number, number], wide: bool
 	el.height = Math.max(...ys) - Math.min(...ys);
 }
 
+/** TeX names Excalidraw can show as one plain character. */
+const TEX: Record<string, string> = {
+	rightarrow: "→", to: "→", leftarrow: "←", Rightarrow: "⇒", Leftarrow: "⇐", leftrightarrow: "↔", implies: "⇒",
+	times: "×", cdot: "·", div: "÷", pm: "±", mp: "∓", le: "≤", leq: "≤", ge: "≥", geq: "≥", ne: "≠", neq: "≠",
+	approx: "≈", sqrt: "√", infty: "∞", pi: "π", theta: "θ", alpha: "α", beta: "β", gamma: "γ", delta: "δ",
+	Delta: "Δ", lambda: "λ", mu: "μ", sigma: "σ", Sigma: "Σ", omega: "ω", degree: "°", circ: "°",
+	left: "", right: "", quad: " ", qquad: " ", text: "", mathrm: "", mathbf: "",
+};
+const SUPERSCRIPT: Record<string, string> = { "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹", "-": "⁻", "+": "⁺", n: "ⁿ" };
+
+/** Math between $ signs as plain text: \\rightarrow is →, x^2 is x². */
+function plainMath(m: string): string {
+	return m
+		.replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, "($1)/($2)")
+		.replace(/\\([A-Za-z]+)/g, (_, n: string) => TEX[n] ?? n)
+		.replace(/\^\{([^}]*)\}|\^([\w+-])/g, (all, a?: string, b?: string) => {
+			const t = a ?? b ?? "";
+			return [...t].every((ch) => SUPERSCRIPT[ch]) ? [...t].map((ch) => SUPERSCRIPT[ch]).join("") : `^${t}`;
+		})
+		.replace(/[{}]/g, "");
+}
+
+/** Markdown as the plain text a box shows: no **, `, $ or link brackets. */
+function plainText(s: string): string {
+	return s
+		.replace(/\$\$?([^$]+)\$\$?/g, (_, m: string) => plainMath(m))
+		.replace(/`([^`]+)`/g, "$1")
+		.replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, (_, a?: string, b?: string) => a ?? b ?? "")
+		.replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\*)/g, "$1$2")
+		.replace(/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g, (_, a: string, b?: string) => b || a)
+		.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
 /** A bullet list as items with a depth. Tabs or spaces both work; a line without a bullet counts too. */
 function parseOutline(text: string): { depth: number; text: string }[] {
 	const rows = text
 		.replace(/\r/g, "")
 		.split("\n")
 		.map((line) => {
-			const m = /^([ \t]*)(?:[-*+]|\d+[.)])?\s*(.*)$/.exec(line);
+			// A bullet needs a space after it, so a line that starts with **bold** keeps its stars.
+			const m = /^([ \t]*)(?:(?:[-*+]|\d+[.)])(?=\s|$))?\s*(.*)$/.exec(line);
 			const indent = (m?.[1] ?? "").replace(/\t/g, "    ").length;
-			const body = (m?.[2] ?? "").replace(/^\[[ xX]\]\s*/, "").replace(/^#+\s*/, "").trim();
+			const body = plainText((m?.[2] ?? "").replace(/^\[[ xX]\]\s*/, "").replace(/^#+\s*/, ""));
 			return { indent, text: body };
 		})
 		.filter((r) => r.text);
@@ -4298,6 +4334,11 @@ export default class ExcalidrawHotkeys extends Plugin {
 				this.fromBar((c) => this.savePreset(c, i));
 			});
 		});
+		// First: every action in one menu, so nothing needs a key you have to remember.
+		const menu = strip.createEl("button", { cls: "ekh-preset ekh-bar-menu", attr: { "aria-label": "All actions\nPaste a list as a mind map, line up, presets and more", "data-tooltip-position": "top" } });
+		setIcon(menu, "zap");
+		menu.addEventListener("click", (e) => this.openActionMenu(e, this.leaderTree(), true));
+		strip.createDiv({ cls: "ekh-bar-sep" });
 		const add = strip.createEl("button", { cls: "ekh-preset ekh-preset-add", attr: { "aria-label": "Save the pen, or the selected shape's style, as a new preset", "data-tooltip-position": "top" } });
 		setIcon(add, "plus");
 		add.addEventListener("click", () =>
@@ -4422,6 +4463,12 @@ fitBar() {
 		if (top) {
 			// The things you reach for most come first.
 			m.addItem((i) => i.setTitle("Search styles and commands").setIcon("search").onClick(() => this.openSearch()));
+			m.addItem((i) =>
+				i
+					.setTitle("Paste a list as a mind map")
+					.setIcon("list-tree")
+					.onClick(() => this.fromBar((c) => this.mapFromList(c))),
+			);
 			const saved = st.presets.map((p, n) => ({ p, n })).filter((x): x is { p: Preset; n: number } => !!x.p);
 			if (saved.length) {
 				m.addSeparator();

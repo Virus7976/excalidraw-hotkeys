@@ -1,5 +1,13 @@
 # What's new
 
+## 0.9.5 (21 Dec 2026)
+
+**A menu button in the bottom bar.** Click ⚡ at the left of the bar. A menu opens with every action. You do not have to remember a key.
+
+**Paste a list as a mind map, from the menu.** Copy a bullet list. Click ⚡, then "Paste a list as a mind map". It is second in the menu.
+
+**Clean text in the boxes.** A pasted list loses its Markdown marks: no **, `, $ or link brackets. Simple math becomes plain text: $\rightarrow$ becomes →, x^2 becomes x², \times becomes ×.
+
 ## 0.9.4 (13 Dec 2026)
 
 **Works with Excalidraw 2.30.** The new Excalidraw changed the names of its bottom row and its right-hand tool column. The preset bar could not find its place, so it floated in the wrong spot. Now the bar sits in the bottom row again, beside zoom and undo. The ⚡ button (phones and tablets) is back in the right-hand tool column. Older Excalidraw versions still work.
