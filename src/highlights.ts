@@ -1,6 +1,7 @@
 // Highlights in a note, for cards on the drawing. Reads the Obsi apps' highlight callouts
-// (`> [!quote] 🟡` with the words in ==marks==, a note under them and a ^block id), Highlightr's
-// <mark style="background: ..."> and plain ==marks== from the Web Clipper or your own typing.
+// (`> [!quote] 🟡` with the words in ==marks==, a note under them and a ^block id), the apps' default
+// shape (`> ==🟢words== [↗](link)`, the note in the paragraphs under it, then the ^block id),
+// Highlightr's <mark style="background: ..."> and plain ==marks== from the Web Clipper or your own typing.
 
 export interface Highlight {
 	text: string;
@@ -24,6 +25,56 @@ export const OBSI_COLORS: Record<string, string> = {
 const YELLOW = OBSI_COLORS["🟡"];
 
 const BLOCK = /\s\^([\w-]+)\s*$/;
+
+/** An Obsi colour emoji at the start of a mark's words, as the apps write it: ==🟢words==. */
+const EMOJI_MARK = new RegExp(`==\\s*(${Object.keys(OBSI_COLORS).join("|")})`, "u");
+const EMOJIS = new RegExp(`(${Object.keys(OBSI_COLORS).join("|")})`, "gu");
+/** A line that ends with a block id, like the line-style context: `**Context:** ... ^hl-x`. */
+const TRAILING_ID = /(?:^|\s)\^([\w-]+)\s*$/;
+
+/**
+ * The apps' default shape, starting at the quote on line [i]: `> ==🟢words== [↗](link)` (a timed app puts
+ * the link on a second `>` line), then your note in the paragraphs under it, the AI context (a
+ * `> [!context]` callout or `**Context:**` lines), then the ^block id. The note counts only when a block
+ * id closes the highlight, so a quote with no id never swallows the text after it.
+ */
+function defaultShape(lines: string[], i: number): { hl: Highlight; next: number } | null {
+	const first = lines[i].replace(/^>\s?/, "");
+	if (!EMOJI_MARK.test(first)) return null;
+	const words: string[] = [];
+	let color = "";
+	let j = i;
+	for (; j < lines.length && /^>/.test(lines[j]) && !/^>\s*\[!/.test(lines[j]); j++) {
+		for (const m of lines[j].matchAll(/==([^=\n]+?)==/g)) {
+			if (!color) color = colorIn(m[1]);
+			const w = m[1].replace(EMOJIS, "").trim();
+			if (w) words.push(w);
+		}
+	}
+	const text = words.join(" ").trim();
+	if (!text) return null;
+	const note: string[] = [];
+	let block = "";
+	let k = j;
+	for (; k < lines.length; k++) {
+		const line = lines[k].trim();
+		if (!line) continue;
+		const alone = /^\^([\w-]+)$/.exec(line);
+		if (alone) { block = alone[1]; break; }
+		// The next highlight, a heading, a list or a rule: this one had no block id.
+		if (/^>\s*(==|\[!quote\])/i.test(line) || /^#{1,6}\s/.test(line) || /^[-*+]\s/.test(line) || /^(-{3,}|\*{3,}|_{3,})$/.test(line)) break;
+		const trailing = TRAILING_ID.exec(line);
+		const context = /^\*\*(Context|Linked):\*\*/i.test(line);
+		// The context callout, other quotes and pictures are not your note.
+		if (!context && !/^>/.test(line) && !/^!\[/.test(line) && !/^(#[^\s#]+\s*)+$/.test(line)) {
+			const words = (trailing ? line.slice(0, trailing.index) : line).replace(/^\\/, "").trim();
+			if (words) note.push(words);
+		}
+		if (trailing) { block = trailing[1]; break; }
+	}
+	if (!block) return { hl: { text, color: color || YELLOW, note: "", block: "" }, next: j - 1 };
+	return { hl: { text, color: color || YELLOW, note: note.join(" "), block }, next: k };
+}
 
 function colorIn(text: string): string {
 	for (const [emoji, color] of Object.entries(OBSI_COLORS)) if (text.includes(emoji)) return color;
@@ -73,6 +124,12 @@ export function parseHighlights(source: string): Highlight[] {
 			const text = (words.length ? words : note.splice(0)).join(" ").trim();
 			if (text) callouts.push({ text, color: colorIn(head[1]), note: note.join(" "), block: id?.[1] ?? "" });
 			i = id ? k : j - 1;
+			continue;
+		}
+		const shaped = /^>/.test(line) ? defaultShape(lines, i) : null;
+		if (shaped) {
+			callouts.push(shaped.hl);
+			i = shaped.next;
 			continue;
 		}
 		const block = BLOCK.exec(line)?.[1] ?? "";
