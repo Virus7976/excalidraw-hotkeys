@@ -7,7 +7,8 @@
 	"scripts": {
 		"dev": "node esbuild.config.mjs",
 		"build": "tsc --noEmit && node esbuild.config.mjs production",
-		"lint": "eslint src"
+		"lint": "eslint src",
+		"test": "esbuild src/highlights.ts --format=esm --outfile=test-out/highlights.mjs --log-level=warning && node --test test/highlights.test.mjs"
 	},
 	"license": "MIT",
 	"devDependencies": {

@@ -24,6 +24,7 @@ import {
 	normalizePath,
 } from "obsidian";
 import { FILLER, match, rank, wordScore, words } from "./smart";
+import { parseHighlights } from "./highlights";
 import CHANGELOG from "../CHANGELOG.md";
 
 // ---------------------------------------------------------------------------
@@ -524,8 +525,8 @@ const KEYBOARD_KEY = "excalidraw-hotkeys-keyboard";
 
 /** The commands a phone or tablet without a keyboard gets. */
 const TOUCH_COMMANDS = [
-	"search", "mind-child", "mind-sibling", "connect", "tidy-map", "fold-branch", "fold-all", "open-all",
-	"map-from-list", "map-to-list", "map-to-note", "label-arrow", "restyle",
+	"search", "find-box", "mind-child", "mind-sibling", "connect", "tidy-map", "fold-branch", "fold-all", "open-all",
+	"map-from-list", "map-to-list", "map-to-note", "highlight-cards", "label-arrow", "restyle",
 	"layout-flow", "layout-timeline", "layout-kanban", "layout-matrix", "copy-image", "image-to-note",
 	"align-left", "align-centre", "align-top", "align-middle", "spread-across", "spread-down", "tidy-grid",
 ];
@@ -1837,6 +1838,7 @@ export default class ExcalidrawHotkeys extends Plugin {
 				["V", leaf("Paste a list as a mind map", (c) => this.mapFromList(c))],
 				["Y", leaf("Copy the map as a list", (c) => this.mapToList(c))],
 				["I", leaf("Put the map in a note as a list", (c) => this.mapToNote(c))],
+				["H", leaf("Highlights from a note as cards", (c) => this.highlightCards(c))],
 			]),
 			styleclip: menu("Copy, paste and export", [
 				["C", leaf("Copy style", (c) => this.copyStyle(c))],
@@ -3267,6 +3269,108 @@ export default class ExcalidrawHotkeys extends Plugin {
 		}, "Put the list at the end of which note?").open();
 	}
 
+	/** Every text in the drawing, searched by typing. The pick is selected and scrolled into view. */
+	findBox(c: Ctx) {
+		const texts = c.all.filter((e) => !e.isDeleted && e.type === "text" && typeof e.text === "string" && e.text.trim());
+		if (!texts.length) return showInfo("No text in this drawing yet");
+		const byId = new Map(c.all.map((e) => [e.id, e]));
+		const items = texts.map((t) => {
+			const box = t.containerId ? byId.get(t.containerId) : undefined;
+			const frame = (box ?? t).frameId ? byId.get((box ?? t).frameId ?? "") : undefined;
+			const words = (t.text ?? "").replace(/\s+/g, " ").trim();
+			return { label: words.length > 90 ? words.slice(0, 90) + "…" : words, hint: [frame?.name, box?.link ?? t.link].filter(Boolean).join("  ·  "), value: (box ?? t).id };
+		});
+		new ListPickerModal(this.app, "Find a box by its words", items, (id) => {
+			window.setTimeout(() => {
+				const now = this.context();
+				const el = now?.all.find((e) => e.id === id);
+				if (now && el) this.selectOnly(now, el);
+			}, 50);
+		}).open();
+	}
+
+	/** Pick a note: its highlights become cards in their own colours, each linked back to its words. */
+	highlightCards(c: Ctx) {
+		const from = this.app.workspace.getActiveFile()?.path ?? "";
+		const hint = (f: TFile) => {
+			const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
+			const n: unknown = fm?.highlights;
+			if (typeof n === "number" && n > 0) return `${n} highlight${n === 1 ? "" : "s"}`;
+			// Notes from the Obsi apps and the Web Clipper are where highlights usually are.
+			return /^Obsi\//.test(f.path) || fm?.source ? "clipped" : "";
+		};
+		new NotePickerModal(
+			this.app,
+			false,
+			(note) => {
+				if (!note) return;
+				window.setTimeout(() => {
+					const now = this.context();
+					if (now) void this.placeHighlights(now, note, from);
+				}, 50);
+			},
+			"Put the highlights of which note?",
+			hint,
+		).open();
+	}
+
+	private async placeHighlights(c: Ctx, note: TFile, from: string) {
+		const found = parseHighlights(await this.app.vault.cachedRead(note));
+		if (!found.length) return showInfo(`No highlights in ${note.basename}`);
+		const ea = c.ea;
+		const st = ea.getExcalidrawAPI?.()?.getAppState() as unknown as Record<string, unknown> | undefined;
+		ea.clear?.();
+		Object.assign(ea.style, {
+			strokeColor: "#1e1e1e",
+			backgroundColor: "transparent",
+			fillStyle: "solid",
+			roughness: Math.min(1, typeof st?.currentItemRoughness === "number" ? st.currentItemRoughness : 1),
+			strokeWidth: 1,
+			fontFamily: typeof st?.currentItemFontFamily === "number" ? st.currentItemFontFamily : 5,
+			fontSize: 28,
+		});
+		const target = this.app.metadataCache.fileToLinktext(note, from);
+		const title = ea.addText(0, 0, note.basename);
+		ea.getElement(title).link = `[[${target}]]`;
+		Object.assign(ea.style, { fontSize: 20 });
+		const cards = found.map((h) => {
+			Object.assign(ea.style, { backgroundColor: h.color });
+			const words = [plainText(h.text), h.note ? plainText(h.note) : ""].filter(Boolean).join("\n\n");
+			const tid = ea.addText(0, 0, words, { box: "rectangle", textAlign: "left", textVerticalAlign: "middle", wrapAt: 34, boxPadding: 14 });
+			const id = ea.getElement(tid).containerId ?? tid;
+			ea.getElement(id).link = `[[${target}${h.block ? `#^${h.block}` : ""}]]`;
+			return id;
+		});
+		// A grid under the title, laid out by each card's real size: rows as tall as their tallest card.
+		const at = ea.getViewLastPointerPosition?.() ?? { x: 0, y: 0 };
+		const cols = Math.min(4, Math.ceil(Math.sqrt(cards.length)));
+		const gap = 24;
+		const els = cards.map((id) => ea.getElement(id));
+		const colW = Array.from({ length: cols }, (_, k) => Math.max(...els.filter((_, i) => i % cols === k).map((e) => e.width)));
+		const move = (el: El, x: number, y: number) => {
+			const dx = x - el.x;
+			const dy = y - el.y;
+			for (const e of ea.getElements()) if (e.id === el.id || e.containerId === el.id) {
+				e.x += dx;
+				e.y += dy;
+			}
+		};
+		const head = ea.getElement(title);
+		move(head, at.x, at.y);
+		let y = at.y + head.height + gap;
+		for (let r = 0; r * cols < els.length; r++) {
+			const row = els.slice(r * cols, r * cols + cols);
+			let x = at.x;
+			row.forEach((el, k) => {
+				move(el, x, y);
+				x += colW[k] + gap;
+			});
+			y += Math.max(...row.map((e) => e.height)) + gap;
+		}
+		await commitEA(ea, cards);
+		showInfo(`${cards.length} highlight${cards.length === 1 ? "" : "s"} from ${note.basename}`);
+	}
+
 	/** Move the selected box up or down among the boxes beside it, then tidy the map. */
 	async moveSibling(c: Ctx, dir: -1 | 1) {
 		const node = this.currentStop(c);
@@ -4463,6 +4567,7 @@ fitBar() {
 		if (top) {
 			// The things you reach for most come first.
 			m.addItem((i) => i.setTitle("Search styles and commands").setIcon("search").onClick(() => this.openSearch()));
+			m.addItem((i) => i.setTitle("Find a box by its words").setIcon("text-search").onClick(() => this.fromBar((c) => this.findBox(c))));
 			m.addItem((i) =>
 				i
 					.setTitle("Paste a list as a mind map")
@@ -5363,6 +5468,8 @@ fitBar() {
 		add("map-from-list", "Paste a list as a mind map", "Mind map", (c) => this.mapFromList(c));
 		add("map-to-list", "Copy the mind map as a list", "Mind map", (c) => this.mapToList(c));
 		add("map-to-note", "Put the mind map in a note as a list", "Mind map", (c) => this.mapToNote(c));
+		add("highlight-cards", "Highlights from a note as cards", "Mind map", (c) => this.highlightCards(c));
+		add("find-box", "Find a box by its words", "Select", (c) => this.findBox(c), [hk(["Alt", "Shift"], "Z")]);
 		add("sibling-up", "Move the box up among its siblings (mind map)", "Mind map", (c) => this.moveSibling(c, -1), [hk(["Alt"], "ArrowUp")]);
 		add("sibling-down", "Move the box down among its siblings (mind map)", "Mind map", (c) => this.moveSibling(c, 1), [hk(["Alt"], "ArrowDown")]);
 		add("level-up", "Move the box up a level (mind map)", "Mind map", (c) => this.moveLevel(c, true), [hk(["Alt"], "ArrowLeft")]);
@@ -6381,6 +6488,8 @@ class NotePickerModal extends SuggestModal<TFile | null> {
 		private canRemove: boolean,
 		private pick: (file: TFile | null) => void,
 		placeholder = "Find a note to link",
+		/** A short note on the right. Notes with one come first. */
+		private hint?: (file: TFile) => string,
 	) {
 		super(app);
 		this.setPlaceholder(placeholder);
@@ -6395,6 +6504,11 @@ class NotePickerModal extends SuggestModal<TFile | null> {
 			const rb = recent.indexOf(b.path);
 			return (ra < 0 ? 999 : ra) - (rb < 0 ? 999 : rb) || b.stat.mtime - a.stat.mtime;
 		});
+		const hint = this.hint;
+		if (hint) {
+			const marked = new Set(sorted.filter((f) => hint(f)));
+			sorted.sort((a, b) => Number(marked.has(b)) - Number(marked.has(a)));
+		}
 		const found = query.trim() ? rank(query, sorted, (f) => words(f.path.replace(/\.md$/, "")), (f) => f.basename) : sorted;
 		return this.canRemove && !query.trim() ? [null, ...found] : found;
 	}
@@ -6406,7 +6520,9 @@ class NotePickerModal extends SuggestModal<TFile | null> {
 		}
 		el.addClass("ekh-suggestion");
 		el.createDiv({ cls: "ekh-suggestion-main", text: f.basename });
-		if (f.parent && f.parent.path !== "/") el.createDiv({ cls: "ekh-suggestion-hint", text: f.parent.path });
+		const note = this.hint?.(f);
+		const where = f.parent && f.parent.path !== "/" ? f.parent.path : "";
+		if (where || note) el.createDiv({ cls: "ekh-suggestion-hint", text: [where, note].filter(Boolean).join("  ·  ") });
 	}
 
 	onChooseSuggestion(f: TFile | null) {

@@ -1,5 +1,11 @@
 # What's new
 
+## Not released yet
+
+**Highlights from a note as cards.** Press leader, N, H, or pick it from the ⚡ menu. Type part of a note's name: notes with highlights come first. Each highlight becomes a card in its own colour, with your note under it. Click a card's link to go back to those words in the note. It reads the highlights of the Obsi apps (the colours too), the Web Clipper and Highlightr.
+
+**Find a box by its words.** Suggested key `Alt+Shift+Z`, or the ⚡ menu. Type a few words, and the box that holds them is selected and scrolled into view.
+
 ## 0.9.5 (21 Dec 2026)
 
 **A menu button in the bottom bar.** Click ⚡ at the left of the bar. A menu opens with every action. You do not have to remember a key.

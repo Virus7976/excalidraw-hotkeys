@@ -55,6 +55,7 @@ The suggested keys are all under the left hand, so the right hand stays on the m
 | Move a box up a level / under the box above | `Alt+Left` / `Alt+Right` |
 | Paste a list as a mind map / copy the map as a list | `` ` N V `` / `` ` N Y `` |
 | Put the map in a note as a list | `` ` N I `` |
+| Highlights from a note as cards | `` ` N H `` |
 | Tidy the map / fold a branch | `` ` N T `` / `` ` N F `` |
 | Fold all / open all | `` ` N Z `` / `` ` N O `` |
 | **Style** | |
@@ -78,6 +79,7 @@ The suggested keys are all under the left hand, so the right hand stays on the m
 | Save pen as preset 1–9 | none (or the leader key, then P, S and a number) |
 | **Search** | |
 | Search styles and commands | `Alt+Z` |
+| Find a box by its words | `Alt+Shift+Z` |
 | **Line up and spread** (leader, then L) | |
 | Line up left / right / top / bottom edges | `` ` L A `` / `D` / `W` / `S` |
 | Centre left to right / top to bottom | `` ` L C `` / `` ` L X `` |
