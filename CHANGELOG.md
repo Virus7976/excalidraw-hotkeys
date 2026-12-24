@@ -1,5 +1,11 @@
 # What's new
 
+## Not released yet
+
+- In the command palette every command starts with what it does, like "Use pen colour 1" and "Use the rectangle tool". The menus, the bar and the guide keep the short names, and your hotkeys stay as they were.
+- "What's new" is now "Show what's new" in the command palette.
+- Sidebar Jump steps through My hotkeys one command at a time and jumps between groups, moves across the guide's leader menu cards, and jumps between releases in What's new.
+
 ## 0.10.0 (24 Dec 2026)
 
 **Highlights from a note as cards.** Press leader, N, H, or pick it from the ⚡ menu. Type part of a note's name: notes with highlights come first. Each highlight becomes a card in its own colour, with your note under it. Click a card's link to go back to those words in the note. It reads the highlights of the Obsi apps (the colours too), the Web Clipper and Highlightr.

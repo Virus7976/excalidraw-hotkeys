@@ -26,6 +26,7 @@ import {
 import { FILLER, match, rank, wordScore, words } from "./smart";
 import { parseHighlights } from "./highlights";
 import { count, recentFirst, remember, renameNotes } from "./pickers";
+import { commandLabel } from "./names";
 import CHANGELOG from "../CHANGELOG.md";
 
 // ---------------------------------------------------------------------------
@@ -1144,7 +1145,7 @@ export default class ExcalidrawHotkeys extends Plugin {
 		this.registerView(WHATS_NEW_VIEW, (leaf) => new WhatsNewView(leaf));
 		this.addCommand({
 			id: "whats-new",
-			name: "What's new",
+			name: "Show what's new",
 			callback: () => void this.openWhatsNew(),
 		});
 		this.app.workspace.onLayoutReady(() => {
@@ -1199,7 +1200,8 @@ export default class ExcalidrawHotkeys extends Plugin {
 			if (want && !this.registered.has(a.id)) {
 				this.addCommand({
 					id: a.id,
-					name: a.name,
+					// The palette says what it does ("Use pen colour 1"); the menus keep the short name.
+					name: commandLabel(a.name),
 					checkCallback: (checking) => {
 						if (this.justRan === a.id) return true;
 						const c = this.context();
@@ -4375,6 +4377,13 @@ export default class ExcalidrawHotkeys extends Plugin {
 		return (this.app as AppInternals).commands?.commands?.[id]?.name ?? id;
 	}
 
+	/** A command's name on a button or in the leader menu, without "Excalidraw Hotkeys: ". This plugin's own keep their short name. */
+	buttonName(id: string): string {
+		const prefix = `${this.manifest.id}:`;
+		const own = id.startsWith(prefix) ? this.actions.find((a) => a.id === id.slice(prefix.length)) : undefined;
+		return own ? own.name : this.commandName(id).replace(/^Excalidraw Hotkeys: /, "");
+	}
+
 	/** What a sequence would replace in the built-in leader menu, if anything. */
 	leaderClash(keys: string): string {
 		let node: LeaderNode | undefined = this.leaderTree(false);
@@ -4399,7 +4408,7 @@ export default class ExcalidrawHotkeys extends Plugin {
 				node.children = kids;
 				if (i === steps.length - 1) {
 					const id = s.command;
-					kids.set(step, { label: shortName(this.commandName(id).replace(/^Excalidraw Hotkeys: /, "")), run: () => (this.app as AppInternals).commands?.executeCommandById(id) });
+					kids.set(step, { label: shortName(this.buttonName(id)), run: () => (this.app as AppInternals).commands?.executeCommandById(id) });
 				} else {
 					let next = kids.get(step);
 					if (!next?.children) {
@@ -4508,7 +4517,7 @@ export default class ExcalidrawHotkeys extends Plugin {
 		if (own.length) {
 			strip.createDiv({ cls: "ekh-bar-sep" });
 			for (const id of own) {
-				const name = this.commandName(id).replace(/^Excalidraw Hotkeys: /, "");
+				const name = this.buttonName(id);
 				const b = strip.createEl("button", { cls: "ekh-preset ekh-bar-cmd", text: shortName(name), attr: { "aria-label": name, "data-tooltip-position": "top" } });
 				// This plugin's commands record themselves in a macro when they run.
 				b.addEventListener("click", () => cmds?.executeCommandById(id));
@@ -5621,6 +5630,7 @@ class HotkeyListModal extends Modal {
 		const changeBtn = bar.createEl("button", { text: "Change keys" });
 		const saveBtn = bar.createEl("button", { text: "Save as note", cls: "mod-cta" });
 
+		// For Sidebar Jump: j and k stop on each command, { and } on each group.
 		const table = contentEl.createEl("table", { cls: "ekh-table" });
 		const body = table.createEl("tbody");
 		const render = (q: string) => {
@@ -5630,9 +5640,9 @@ class HotkeyListModal extends Modal {
 				if (q && match(words(q), words(`${r.name} ${r.keys.join(" ")} ${r.group}`)).missed > 0) continue;
 				if (r.group !== group) {
 					group = r.group;
-					body.createEl("tr").createEl("th", { text: group, attr: { colspan: "2" } });
+					body.createEl("tr", { attr: { "data-sidebar-jump-group": "" } }).createEl("th", { text: group, attr: { colspan: "2" } });
 				}
-				const tr = body.createEl("tr");
+				const tr = body.createEl("tr", { attr: { "data-sidebar-jump-row": "", "data-sidebar-jump-label": r.name } });
 				tr.createEl("td", { text: r.name });
 				const keyCell = tr.createEl("td");
 				if (r.keys.length === 0) keyCell.createSpan({ text: "none", cls: "ekh-none" });
@@ -6761,9 +6771,10 @@ class GuideModal extends Modal {
 
 		contentEl.createEl("h3", { text: "The leader menu" });
 		contentEl.createEl("p", { cls: "ekh-guide-note", text: lead ? `Press ${lead}, then a letter, then the next. Esc cancels.` : "Give the leader key a key in Settings, Drawing keys." });
-		const map = contentEl.createDiv({ cls: "ekh-guide-map" });
+		// Sidebar Jump moves over the menu's cards as they sit on screen.
+		const map = contentEl.createDiv({ cls: "ekh-guide-map", attr: { "data-sidebar-jump-grid": "" } });
 		for (const [key, node] of p.leaderTree().children ?? new Map<string, LeaderNode>()) {
-			const card = map.createDiv({ cls: "ekh-guide-card" });
+			const card = map.createDiv({ cls: "ekh-guide-card", attr: { "data-sidebar-jump-row": "", "data-sidebar-jump-label": node.label } });
 			const head = card.createDiv({ cls: "ekh-guide-card-head" });
 			head.createEl("kbd", { text: comboLabel(key) });
 			head.createSpan({ text: node.label });
@@ -6888,6 +6899,8 @@ class WhatsNewView extends ItemView {
 		const root = this.contentEl;
 		root.empty();
 		root.addClass("ekh-whats-new");
+		// For Sidebar Jump: the page scrolls, and { } step from one release to the next.
+		root.setAttr("data-sidebar-jump-scroll", "");
 		const page = root.createDiv({ cls: "ekh-wn-page" });
 		page.createEl("h1", { text: "What's new" });
 		const list = releases();
@@ -6899,8 +6912,9 @@ class WhatsNewView extends ItemView {
 		});
 		for (const r of list) {
 			const isNew = fresh.includes(r);
-			const box = page.createDiv({ cls: isNew ? "ekh-wn-release is-new" : "ekh-wn-release" });
+			const box = page.createDiv({ cls: isNew ? "ekh-wn-release is-new" : "ekh-wn-release", attr: { "data-sidebar-jump-group-box": "" } });
 			await MarkdownRenderer.render(this.app, r.body, box, "", this);
+			box.querySelector("h2")?.setAttr("data-sidebar-jump-group", "");
 			if (isNew) box.querySelector("h2")?.createSpan({ cls: "ekh-wn-badge", text: "New" });
 		}
 		const foot = page.createDiv({ cls: "ekh-wn-foot" });

@@ -8,7 +8,7 @@
 		"dev": "node esbuild.config.mjs",
 		"build": "tsc --noEmit && node esbuild.config.mjs production",
 		"lint": "eslint src",
-		"test": "esbuild src/highlights.ts src/pickers.ts --format=esm --outdir=test-out --out-extension:.js=.mjs --log-level=warning && node --test test/highlights.test.mjs test/pickers.test.mjs"
+		"test": "esbuild src/highlights.ts src/pickers.ts src/names.ts --format=esm --outdir=test-out --out-extension:.js=.mjs --log-level=warning && node --test test/highlights.test.mjs test/pickers.test.mjs test/names.test.mjs"
 	},
 	"license": "MIT",
 	"devDependencies": {
