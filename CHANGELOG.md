@@ -6,6 +6,10 @@
 
 **Find a box by its words.** Suggested key `Alt+Shift+Z`, or the ⚡ menu. Type a few words, and the box that holds them is selected and scrolled into view.
 
+**Pickers remember.** The note pickers (link a note, map to a note, highlights as cards, image to a note) put the note you picked last time for that job first, marked "Last used". The command picker puts the commands you picked before first and shows each one's keys on the right, like the command palette.
+
+**Pickers say what to do.** Every picker shows its keys at the bottom and says so when nothing matches. Find a box shows how many boxes there are. An empty drawing or a note with no highlights says how to make one.
+
 ## 0.9.5 (21 Dec 2026)
 
 **A menu button in the bottom bar.** Click ⚡ at the left of the bar. A menu opens with every action. You do not have to remember a key.

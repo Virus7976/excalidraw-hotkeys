@@ -25,6 +25,7 @@ import {
 } from "obsidian";
 import { FILLER, match, rank, wordScore, words } from "./smart";
 import { parseHighlights } from "./highlights";
+import { count, recentFirst, remember } from "./pickers";
 import CHANGELOG from "../CHANGELOG.md";
 
 // ---------------------------------------------------------------------------
@@ -74,6 +75,10 @@ interface HotkeySettings {
 	notePath: string;
 	/** The last colours you used, newest first. */
 	recentColours: string[];
+	/** The note last picked for each job (link, list, highlights, image), so it comes first next time. */
+	lastNotes: Record<string, string>;
+	/** Commands last picked in the command picker, newest first. */
+	recentCommands: string[];
 	/** Your own buttons on the preset bar: command ids. */
 	barCommands: string[];
 	stamps: Stamp[];
@@ -158,6 +163,8 @@ const DEFAULT_SETTINGS: HotkeySettings = {
 	zoomOnSelection: true,
 	notePath: "Excalidraw Hotkeys.md",
 	recentColours: [],
+	lastNotes: {},
+	recentCommands: [],
 	barCommands: [],
 	stamps: [],
 	macros: Array<Macro | null>(9).fill(null),
@@ -1267,6 +1274,8 @@ export default class ExcalidrawHotkeys extends Plugin {
 		this.settings.leaderCustom = (saved.leaderCustom ?? []).map((s) => ({ ...s }));
 		this.settings.presets = Array.from({ length: 9 }, (_, i) => saved.presets?.[i] ?? null);
 		this.settings.recentColours = [...(saved.recentColours ?? [])];
+		this.settings.lastNotes = { ...(saved.lastNotes ?? {}) };
+		this.settings.recentCommands = [...(saved.recentCommands ?? [])];
 		this.settings.barCommands = [...(saved.barCommands ?? [])];
 		this.settings.stamps = (saved.stamps ?? []).map((s) => ({ ...s }));
 		this.settings.macros = Array.from({ length: 9 }, (_, i) => saved.macros?.[i] ?? null);
@@ -1276,6 +1285,13 @@ export default class ExcalidrawHotkeys extends Plugin {
 
 	async saveSettings() {
 		await this.saveData(this.settings);
+	}
+
+	/** Remember the note picked for a job, so the note picker shows it first next time. */
+	rememberNote(job: string, note: TFile | null) {
+		if (!note) return;
+		this.settings.lastNotes = { ...this.settings.lastNotes, [job]: note.path };
+		void this.saveSettings();
 	}
 
 	/**
@@ -2964,6 +2980,7 @@ export default class ExcalidrawHotkeys extends Plugin {
 		const hasLink = els.some((e) => !!e.link);
 		const from = this.app.workspace.getActiveFile()?.path ?? "";
 		new NotePickerModal(this.app, hasLink, (file) => {
+			this.rememberNote("link", file);
 			window.setTimeout(() => {
 				const now = this.context();
 				if (!now) return;
@@ -2972,7 +2989,7 @@ export default class ExcalidrawHotkeys extends Plugin {
 					showInfo(file ? `Linked to ${file.basename}` : "Link removed"),
 				);
 			}, 50);
-		}).open();
+		}, undefined, undefined, this.settings.lastNotes.link).open();
 	}
 
 	// -----------------------------------------------------------------------
@@ -3265,14 +3282,18 @@ export default class ExcalidrawHotkeys extends Plugin {
 		if (!list) return showInfo("Select a box in the mind map");
 		new NotePickerModal(this.app, false, (note) => {
 			if (!note) return;
+			this.rememberNote("list", note);
 			void this.app.vault.process(note, (t) => `${t.replace(/\s*$/, "")}\n\n${list}\n`).then(() => showInfo(`Put the map in ${note.basename}`));
-		}, "Put the list at the end of which note?").open();
+		}, "Put the list at the end of which note?", undefined, this.settings.lastNotes.list).open();
 	}
 
 	/** Every text in the drawing, searched by typing. The pick is selected and scrolled into view. */
 	findBox(c: Ctx) {
 		const texts = c.all.filter((e) => !e.isDeleted && e.type === "text" && typeof e.text === "string" && e.text.trim());
-		if (!texts.length) return showInfo("No text in this drawing yet");
+		if (!texts.length) {
+			const key = this.settings.toolKeys["tool-text"];
+			return showInfo(key ? `No text in this drawing yet. Press ${comboLabel(key)} to add some.` : "No text in this drawing yet. Pick the text tool to add some.");
+		}
 		const byId = new Map(c.all.map((e) => [e.id, e]));
 		const items = texts.map((t) => {
 			const box = t.containerId ? byId.get(t.containerId) : undefined;
@@ -3280,13 +3301,13 @@ export default class ExcalidrawHotkeys extends Plugin {
 			const words = (t.text ?? "").replace(/\s+/g, " ").trim();
 			return { label: words.length > 90 ? words.slice(0, 90) + "…" : words, hint: [frame?.name, box?.link ?? t.link].filter(Boolean).join("  ·  "), value: (box ?? t).id };
 		});
-		new ListPickerModal(this.app, "Find a box by its words", items, (id) => {
+		new ListPickerModal(this.app, `Find a box by its words (${count(items.length, "box", "boxes")})`, items, (id) => {
 			window.setTimeout(() => {
 				const now = this.context();
 				const el = now?.all.find((e) => e.id === id);
 				if (now && el) this.selectOnly(now, el);
 			}, 50);
-		}).open();
+		}, "No box has those words").open();
 	}
 
 	/** Pick a note: its highlights become cards in their own colours, each linked back to its words. */
@@ -3295,7 +3316,7 @@ export default class ExcalidrawHotkeys extends Plugin {
 		const hint = (f: TFile) => {
 			const fm = this.app.metadataCache.getFileCache(f)?.frontmatter;
 			const n: unknown = fm?.highlights;
-			if (typeof n === "number" && n > 0) return `${n} highlight${n === 1 ? "" : "s"}`;
+			if (typeof n === "number" && n > 0) return count(n, "highlight");
 			// Notes from the Obsi apps and the Web Clipper are where highlights usually are.
 			return /^Obsi\//.test(f.path) || fm?.source ? "clipped" : "";
 		};
@@ -3304,6 +3325,7 @@ export default class ExcalidrawHotkeys extends Plugin {
 			false,
 			(note) => {
 				if (!note) return;
+				this.rememberNote("highlights", note);
 				window.setTimeout(() => {
 					const now = this.context();
 					if (now) void this.placeHighlights(now, note, from);
@@ -3311,12 +3333,13 @@ export default class ExcalidrawHotkeys extends Plugin {
 			},
 			"Put the highlights of which note?",
 			hint,
+			this.settings.lastNotes.highlights,
 		).open();
 	}
 
 	private async placeHighlights(c: Ctx, note: TFile, from: string) {
 		const found = parseHighlights(await this.app.vault.cachedRead(note));
-		if (!found.length) return showInfo(`No highlights in ${note.basename}`);
+		if (!found.length) return showInfo(`No highlights in ${note.basename}. Mark words with ==two equals== to make one.`);
 		const ea = c.ea;
 		const st = ea.getExcalidrawAPI?.()?.getAppState() as unknown as Record<string, unknown> | undefined;
 		ea.clear?.();
@@ -3368,7 +3391,7 @@ export default class ExcalidrawHotkeys extends Plugin {
 			y += Math.max(...row.map((e) => e.height)) + gap;
 		}
 		await commitEA(ea, cards);
-		showInfo(`${cards.length} highlight${cards.length === 1 ? "" : "s"} from ${note.basename}`);
+		showInfo(`${count(cards.length, "highlight")} from ${note.basename}`);
 	}
 
 	/** Move the selected box up or down among the boxes beside it, then tidy the map. */
@@ -3744,6 +3767,7 @@ export default class ExcalidrawHotkeys extends Plugin {
 			if (!png) return showInfo("Nothing to put in a note");
 			new NotePickerModal(this.app, false, (note) => {
 				if (!note) return;
+				this.rememberNote("image", note);
 				void (async () => {
 					const name = `${(drawing?.basename ?? "Drawing").replace(/\.excalidraw$/, "")} ${moment().format("YYYY-MM-DD HHmmss")}.png`;
 					const path = await this.app.fileManager.getAvailablePathForAttachment(name, note.path);
@@ -3752,7 +3776,7 @@ export default class ExcalidrawHotkeys extends Plugin {
 					await this.app.vault.process(note, (text) => `${text.replace(/\s*$/, "")}\n\n![[${link}]]\n`);
 					showInfo(`Put in ${note.basename}`);
 				})();
-			}, "Put the image at the end of which note?").open();
+			}, "Put the image at the end of which note?", undefined, this.settings.lastNotes.image).open();
 		});
 	}
 
@@ -6414,6 +6438,15 @@ class WelcomeModal extends Modal {
 // Search
 // ---------------------------------------------------------------------------
 
+/** The key hints under every picker, as Obsidian's quick switcher shows them. */
+function pickKeys(enter: string): { command: string; purpose: string }[] {
+	return [
+		{ command: "↑↓", purpose: "to navigate" },
+		{ command: "↵", purpose: enter },
+		{ command: "esc", purpose: "to dismiss" },
+	];
+}
+
 class StyleSearchModal extends SuggestModal<SearchItem> {
 	constructor(
 		app: App,
@@ -6424,6 +6457,8 @@ class StyleSearchModal extends SuggestModal<SearchItem> {
 		super(app);
 		this.setPlaceholder("Search styles and commands, like: blue dashed thick");
 		this.limit = 60;
+		this.emptyStateText = "No style or command has those words";
+		this.setInstructions(pickKeys("to use"));
 	}
 
 	getSuggestions(query: string): SearchItem[] {
@@ -6461,19 +6496,32 @@ class CommandPickerModal extends SuggestModal<{ id: string; name: string }> {
 		super(app);
 		this.setPlaceholder("Find a command, like: thicker line");
 		this.limit = 80;
+		this.emptyStateText = "No command has those words";
+		this.setInstructions(pickKeys("to pick"));
 	}
 
 	getSuggestions(query: string): { id: string; name: string }[] {
 		const all = (this.app as AppInternals).commands?.listCommands?.() ?? [];
 		const list = all.map((c) => ({ id: c.id, name: c.name }));
-		return query.trim() ? rank(query, list, (c) => words(c.name), (c) => c.name) : list;
+		// Like the command palette: the ones you picked here before come first.
+		return query.trim() ? rank(query, list, (c) => words(c.name), (c) => c.name) : recentFirst(list, (c) => c.id, this.plugin.settings.recentCommands);
 	}
 
 	renderSuggestion(it: { id: string; name: string }, el: HTMLElement) {
-		el.createDiv({ text: it.name });
+		// The command palette's own layout: the name, then its keys on the right.
+		el.addClass("mod-complex");
+		el.createDiv({ cls: "suggestion-content" }).createDiv({ cls: "suggestion-title", text: it.name });
+		const hm = (this.app as AppInternals).hotkeyManager;
+		const keys = hm?.customKeys?.[it.id] ?? hm?.defaultKeys?.[it.id] ?? [];
+		if (keys.length) {
+			const aux = el.createDiv({ cls: "suggestion-aux" });
+			for (const k of keys) aux.createEl("kbd", { cls: "suggestion-hotkey", text: hotkeyLabel(k) });
+		}
 	}
 
 	onChooseSuggestion(it: { id: string; name: string }) {
+		this.plugin.settings.recentCommands = remember(this.plugin.settings.recentCommands, it.id, 8);
+		void this.plugin.saveSettings();
 		this.pick(it.id);
 	}
 }
@@ -6490,10 +6538,14 @@ class NotePickerModal extends SuggestModal<TFile | null> {
 		placeholder = "Find a note to link",
 		/** A short note on the right. Notes with one come first. */
 		private hint?: (file: TFile) => string,
+		/** The note picked last time for this job. It comes first, marked "Last used". */
+		private last?: string,
 	) {
 		super(app);
 		this.setPlaceholder(placeholder);
 		this.limit = 60;
+		this.emptyStateText = "No note has those words";
+		this.setInstructions(pickKeys("to pick"));
 	}
 
 	getSuggestions(query: string): (TFile | null)[] {
@@ -6509,7 +6561,7 @@ class NotePickerModal extends SuggestModal<TFile | null> {
 			const marked = new Set(sorted.filter((f) => hint(f)));
 			sorted.sort((a, b) => Number(marked.has(b)) - Number(marked.has(a)));
 		}
-		const found = query.trim() ? rank(query, sorted, (f) => words(f.path.replace(/\.md$/, "")), (f) => f.basename) : sorted;
+		const found = query.trim() ? rank(query, sorted, (f) => words(f.path.replace(/\.md$/, "")), (f) => f.basename) : recentFirst(sorted, (f) => f.path, this.last ? [this.last] : []);
 		return this.canRemove && !query.trim() ? [null, ...found] : found;
 	}
 
@@ -6522,7 +6574,8 @@ class NotePickerModal extends SuggestModal<TFile | null> {
 		el.createDiv({ cls: "ekh-suggestion-main", text: f.basename });
 		const note = this.hint?.(f);
 		const where = f.parent && f.parent.path !== "/" ? f.parent.path : "";
-		if (where || note) el.createDiv({ cls: "ekh-suggestion-hint", text: [where, note].filter(Boolean).join("  ·  ") });
+		const last = f.path === this.last ? "Last used" : "";
+		if (where || note || last) el.createDiv({ cls: "ekh-suggestion-hint", text: [where, note, last].filter(Boolean).join("  ·  ") });
 	}
 
 	onChooseSuggestion(f: TFile | null) {
@@ -6540,9 +6593,12 @@ class ListPickerModal<T> extends SuggestModal<{ label: string; hint: string; val
 		placeholder: string,
 		private items: { label: string; hint: string; value: T }[],
 		private pick: (value: T) => void,
+		empty = "Nothing has those words",
 	) {
 		super(app);
 		this.setPlaceholder(placeholder);
+		this.emptyStateText = empty;
+		this.setInstructions(pickKeys("to pick"));
 	}
 
 	getSuggestions(query: string): { label: string; hint: string; value: T }[] {
