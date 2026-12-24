@@ -1,6 +1,6 @@
 # What's new
 
-## Not released yet
+## 0.10.0 (24 Dec 2026)
 
 **Highlights from a note as cards.** Press leader, N, H, or pick it from the ⚡ menu. Type part of a note's name: notes with highlights come first. Each highlight becomes a card in its own colour, with your note under it. Click a card's link to go back to those words in the note. It reads the highlights of the Obsi apps (the colours too), the Web Clipper and Highlightr.
 
