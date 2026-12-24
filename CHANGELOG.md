@@ -1,6 +1,6 @@
 # What's new
 
-## Not released yet
+## 0.11.0 (24 Dec 2026)
 
 - In the command palette every command starts with what it does, like "Use pen colour 1" and "Use the rectangle tool". The menus, the bar and the guide keep the short names, and your hotkeys stay as they were.
 - "What's new" is now "Show what's new" in the command palette.
