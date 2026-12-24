@@ -25,7 +25,7 @@ import {
 } from "obsidian";
 import { FILLER, match, rank, wordScore, words } from "./smart";
 import { parseHighlights } from "./highlights";
-import { count, recentFirst, remember } from "./pickers";
+import { count, recentFirst, remember, renameNotes } from "./pickers";
 import CHANGELOG from "../CHANGELOG.md";
 
 // ---------------------------------------------------------------------------
@@ -1161,6 +1161,15 @@ export default class ExcalidrawHotkeys extends Plugin {
 		this.statusEl = this.addStatusBarItem();
 		this.statusEl.addClass("ekh-status");
 		this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.updateStatus()));
+		// The note picked last for each job follows a rename, or it stops coming first.
+		this.registerEvent(
+			this.app.vault.on("rename", (_file, old) => {
+				const next = renameNotes(this.settings.lastNotes, old, _file.path);
+				if (!next) return;
+				this.settings.lastNotes = next;
+				void this.saveSettings();
+			}),
+		);
 		this.registerInterval(window.setInterval(() => this.updateStatus(), 400));
 		this.updateStatus();
 	}

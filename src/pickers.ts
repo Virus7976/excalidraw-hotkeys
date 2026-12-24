@@ -23,3 +23,18 @@ export function remember(list: string[] | undefined, key: string, max: number): 
 export function count(n: number, one: string, many = `${one}s`): string {
 	return `${n} ${n === 1 ? one : many}`;
 }
+
+/**
+ * The last-picked notes after a file was renamed or moved: a note that moved keeps its place, and so does
+ * every note inside a folder that moved. Returns null when nothing changed, so there is nothing to save.
+ */
+export function renameNotes(notes: Record<string, string>, from: string, to: string): Record<string, string> | null {
+	let changed = false;
+	const out: Record<string, string> = {};
+	for (const [job, path] of Object.entries(notes)) {
+		const next = path === from ? to : path.startsWith(from + "/") ? to + path.slice(from.length) : path;
+		if (next !== path) changed = true;
+		out[job] = next;
+	}
+	return changed ? out : null;
+}

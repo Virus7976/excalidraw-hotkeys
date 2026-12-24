@@ -34,3 +34,11 @@ test("count says one or many", () => {
 	assert.equal(count(3, "highlight"), "3 highlights");
 	assert.equal(count(1, "highlight"), "1 highlight");
 });
+
+test("renameNotes follows a renamed note or folder, and says when nothing moved", async () => {
+	const { renameNotes } = await import("../test-out/pickers.mjs");
+	assert.deepEqual(renameNotes({ link: "A/x.md", list: "B.md" }, "A/x.md", "A/y.md"), { link: "A/y.md", list: "B.md" });
+	assert.deepEqual(renameNotes({ link: "A/x.md", image: "AB/z.md" }, "A", "C"), { link: "C/x.md", image: "AB/z.md" });
+	assert.equal(renameNotes({ link: "A/x.md" }, "Q.md", "R.md"), null);
+	assert.equal(renameNotes({}, "Q.md", "R.md"), null);
+});
