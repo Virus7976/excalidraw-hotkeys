@@ -1,5 +1,15 @@
 # What's new
 
+## 0.13.0 (31 Dec 2026)
+
+**A shorter command list.** The plugin's own commands are down to Open the guide, Show my hotkeys and Practice the keys. The drawing commands stay as they were, and the one-by-one ones stay hidden until you turn on Show one-by-one commands.
+
+Removed from the command palette, and how to reach each now (a hotkey you set on one of these stops working):
+
+- Skip this practice step, Stop the practice: the Skip and Stop buttons on the practice card.
+- Export all settings and keys, Import all settings and keys: Export everything and Import everything in Settings → Pen presets → Share.
+- Show what's new: the What's new button in Settings, next to Guide and Practice. It still opens by itself after an update.
+
 ## 0.12.0 (31 Dec 2026)
 
 **No mouse needed.**

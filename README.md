@@ -110,11 +110,12 @@ The suggested keys are all under the left hand, so the right hand stays on the m
 | **Other** | |
 | Open the guide | `` ` ? `` |
 | Show my hotkeys | none |
-| Skip this practice step / Stop the practice | none (Ctrl+P, while a practice runs) |
 
 Drawing keys work only inside a drawing, and never while you type. To change one, open Settings → Drawing keys, click its key, then press any key or combo, like `W` or `Alt+P`. They are not in Obsidian's Hotkeys list, because a plain letter there would stop that letter from typing in every note. Each tool is also a command, so you can give it a Ctrl or Alt key in Settings → Hotkeys.
 
 A command for each single line style, line width, font, font size, align and arrowhead is hidden. Turn on **Show one-by-one commands** to list them too.
+
+Skip and Stop are buttons on the practice card. Export everything, Import everything and What's new are buttons in Settings. Sidebar Jump walks to all of them, so they need no command.
 
 ## How the keys work
 

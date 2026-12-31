@@ -1136,37 +1136,13 @@ export default class ExcalidrawHotkeys extends Plugin {
 		this.registerDomEvent(window, "click", (e) => this.coach(e), { capture: true });
 		this.registerDomEvent(window, "pointerdown", (e) => this.onDragStart(e), { capture: true });
 		this.registerDomEvent(window, "pointerup", () => this.onDragEnd(), { capture: true });
-		this.addCommand({ id: "export-all", name: "Export all settings and keys", callback: () => void this.exportAll() });
-		this.addCommand({ id: "import-all", name: "Import all settings and keys", callback: () => this.pickImportAll() });
 		this.addCommand({
 			id: "practice",
 			name: "Practice the keys",
 			callback: () => void this.practice(),
 		});
-		this.addCommand({
-			id: "practice-skip",
-			name: "Skip this practice step",
-			checkCallback: (checking) => {
-				if (!this.practiceSkip || !this.practiceEl) return false;
-				if (!checking) this.practiceSkip();
-				return true;
-			},
-		});
-		this.addCommand({
-			id: "practice-stop",
-			name: "Stop the practice",
-			checkCallback: (checking) => {
-				if (!this.practiceStop) return false;
-				if (!checking) this.practiceStop();
-				return true;
-			},
-		});
+		// Skip and Stop are buttons on the practice card; export, import and what's new are buttons in Settings.
 		this.registerView(WHATS_NEW_VIEW, (leaf) => new WhatsNewView(leaf));
-		this.addCommand({
-			id: "whats-new",
-			name: "Show what's new",
-			callback: () => void this.openWhatsNew(),
-		});
 		this.app.workspace.onLayoutReady(() => {
 			// A new install has never been welcomed: it gets the welcome, not a list of changes.
 			const fresh = !this.settings.welcomed;
@@ -4056,13 +4032,6 @@ export default class ExcalidrawHotkeys extends Plugin {
 		return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} or ${parts[parts.length - 1]}`;
 	}
 
-	/** The command palette's key, for a hint like "Ctrl+P, then Skip". */
-	paletteKey(): string {
-		const hm = (this.app as AppInternals).hotkeyManager;
-		const keys = hm?.customKeys?.["command-palette:open"] ?? hm?.defaultKeys?.["command-palette:open"] ?? [];
-		return keys[0] ? hotkeyLabel(keys[0]) : "Command palette";
-	}
-
 	/** A short lesson in a new drawing: six steps, each checked as you do it. */
 	async practice() {
 		const ea = window.ExcalidrawAutomate?.getAPI(undefined);
@@ -4160,17 +4129,12 @@ export default class ExcalidrawHotkeys extends Plugin {
 			const card = host.createDiv({ cls: "Island ekh-practice", attr: { role: "dialog", "aria-label": "Practice" } });
 			card.addEventListener("pointerdown", (e) => e.preventDefault());
 			this.practiceEl = card;
-			// The buttons have commands too, so the keyboard can skip and stop without leaving the drawing.
-			const hint = (text: string) => {
-				if (steps === keySteps) card.createDiv({ cls: "ekh-practice-hint", text });
-			};
 			if (i >= steps.length) {
 				card.createDiv({ cls: "ekh-practice-step", text: "All done" });
 				card.createDiv({ cls: "ekh-practice-text", text: steps === keySteps ? "You know the main keys now. The guide shows the rest." : "Everything is under ⚡. The guide shows the rest." });
 				const row = card.createDiv({ cls: "ekh-practice-buttons" });
 				row.createEl("button", { text: "Open the guide", cls: "mod-cta" }).addEventListener("click", openGuide);
 				row.createEl("button", { text: "Close" }).addEventListener("click", stop);
-				hint(`Keys: ${this.paletteKey()}, then Open the guide or Stop the practice.`);
 				return;
 			}
 			const s = steps[i];
@@ -4190,7 +4154,6 @@ export default class ExcalidrawHotkeys extends Plugin {
 			const row = card.createDiv({ cls: "ekh-practice-buttons" });
 			row.createEl("button", { text: "Skip" }).addEventListener("click", skip);
 			row.createEl("button", { text: "Stop" }).addEventListener("click", stop);
-			hint(`Keys: ${this.paletteKey()}, then Skip this practice step or Stop the practice.`);
 		};
 		const skip = () => {
 			if (i >= steps.length) return;
