@@ -88,6 +88,7 @@ The suggested keys are all under the left hand, so the right hand stays on the m
 | Same width / height / both | `` ` L Z W `` / `H` / `B` |
 | **More, with the leader key** | |
 | Select similar: pen colour, fill, type, style | `` ` M C `` / `F` / `T` / `S` |
+| Select the arrows of the selected shapes | `` ` M A `` |
 | Turn right or left 90° / 15° | `` ` U E `` / `Q`, `` ` U D `` / `A` |
 | Flip left to right / top to bottom | `` ` U H `` / `` ` U V `` |
 | Lock / Unlock all | `` ` U L `` / `` ` U U `` |
@@ -109,6 +110,7 @@ The suggested keys are all under the left hand, so the right hand stays on the m
 | **Other** | |
 | Open the guide | `` ` ? `` |
 | Show my hotkeys | none |
+| Skip this practice step / Stop the practice | none (Ctrl+P, while a practice runs) |
 
 Drawing keys work only inside a drawing, and never while you type. To change one, open Settings → Drawing keys, click its key, then press any key or combo, like `W` or `Alt+P`. They are not in Obsidian's Hotkeys list, because a plain letter there would stop that letter from typing in every note. Each tool is also a command, so you can give it a Ctrl or Alt key in Settings → Hotkeys.
 
@@ -130,7 +132,7 @@ Pen keys change lines, arrows and text. Fill keys change only the inside of boxe
 
 ### Mind map
 
-Select a box and press `Tab`. A new box appears with an arrow from yours, and you type its label at once. Press `Tab` on the same box again: the next child goes under the first. `Shift+Tab` adds a box beside the selected one, from the same parent. New boxes grow away from their parent, so a map can go right, left, up or down.
+Select a box and press `Tab`. A new box appears with an arrow from yours, and you type its label at once. Press `Tab` on the same box again: the next child goes under the first. `Shift+Tab` adds a box beside the selected one, from the same parent. New boxes grow away from their parent, so a map can go right, left, up or down. With nothing selected, `Tab` puts a first box in the middle of the view, so a drawing can start without the mouse.
 
 `Ctrl+Alt+A` ties the selected shapes together with arrows, in the order they sit.
 
@@ -201,7 +203,7 @@ Moves glide into place, and each one is one undo step. Change the speed, or turn
 
 ### Select, turn, lock, link and frames
 
-With the leader key: `M` selects everything like the selected shape (same pen colour, fill, type or style). `U` turns, flips and locks. `I` links the selection to a note, with the smart search. `G` puts the selection in a frame, and jumps from frame to frame like slides.
+With the leader key: `M` selects everything like the selected shape (same pen colour, fill, type or style). `M A` selects the selected shape's arrows, so you can pick an arrow without the mouse. `U` turns, flips and locks. `I` links the selection to a note, with the smart search. `G` puts the selection in a frame, and jumps from frame to frame like slides.
 
 ### Copy as an image
 
@@ -230,7 +232,7 @@ Press the leader key (`` ` ``), then a short row of plain keys. A panel shows th
 - `` ` P 1 ``: use preset 1. `` ` P S 1 ``: save preset 1.
 - `` ` V 3 ``: zoom preset 3. `` ` L A ``: line up left edges. `` ` ` `` or `` ` / ``: search.
 
-Escape or a click cancels.
+Escape or Backspace goes back one menu; in the first menu it closes. A click closes it too.
 
 Change the menu letters in Settings → Leader menu. There you can also add your own sequences for any Obsidian command, like `` ` X X `` for one you use a lot. Settings tells you when a sequence replaces a built-in key.
 

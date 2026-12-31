@@ -1,5 +1,18 @@
 # What's new
 
+## 0.12.0 (31 Dec 2026)
+
+**No mouse needed.**
+
+- A drawing opened with Ctrl+Tab takes your keys at once.
+- In an empty drawing, Tab puts a first box in the middle, ready to type in.
+- Leader M A picks the arrows of the selected shapes. Also a command: "Select the arrows of the selected shapes".
+- Escape in a leader sub-menu goes back one menu.
+- The practice card: new commands "Skip this practice step" and "Stop the practice". Sidebar Jump's "Jump to the pop-up" reaches the card.
+- Settings keep your place after you add or remove a sequence, a preset, a stamp or a macro.
+- What's new and the guide open at the top, and the arrow keys and Page Down read them.
+- "Paste a list as a mind map" and "Highlights from a note as cards" land in the middle of the view when the mouse is not in it.
+
 ## 0.11.0 (24 Dec 2026)
 
 - In the command palette every command starts with what it does, like "Use pen colour 1" and "Use the rectangle tool". The menus, the bar and the guide keep the short names, and your hotkeys stay as they were.

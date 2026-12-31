@@ -11,7 +11,7 @@ Keyboard control for Excalidraw drawings in Obsidian. In Obsidian, run **Open th
 | `Alt+Z` | Search for any style or command in your own words, like blue dashed thick. |
 | `Alt+1` … `Alt+8` | Pen colours. Add Shift for fill colours. |
 | `G` | Do your last change again, on the next shape. |
-| `Tab` | On a box: add a connected box and type its label. Press again for the next one. |
+| `Tab` | On a box: add a connected box and type its label. Press again for the next one. Nothing selected: a first box. |
 
 ## One rule for every style key
 
@@ -21,7 +21,7 @@ Keyboard control for Excalidraw drawings in Obsidian. In Obsidian, run **Open th
 
 ## The leader menu
 
-Press `` ` ``, then a letter, then the next. Esc cancels.
+Press `` ` ``, then a letter, then the next. Esc goes back one step.
 
 ### `C` Pen colour
 
@@ -251,7 +251,7 @@ Press `` ` ``, then a letter, then the next. Esc cancels.
 - Every change is one undo step. Ctrl+Z takes it back.
 - Line up and spread keep a caption with its drawing, and a label with its box.
 - Arrows leave from the sides that face each other, and curve like a hand-drawn map. Pick the arrow style in Settings, Moving and sizing.
-- The bar at the bottom: click a preset to use it, right-click to save over it, + to save a new one.
+- The bar at the bottom: click a preset to use it, right-click to save over it, + to save a new one. With keys, all of it is in the leader menu: P for presets, D for recent colours.
 - Record a macro: leader, Q, R. Do the steps. Leader, Q, R again to stop.
 
 All commands and their keys: run **Show my hotkeys**.

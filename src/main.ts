@@ -259,6 +259,7 @@ interface EA {
 	addText(x: number, y: number, text: string, opts?: Record<string, unknown>): string;
 	addArrow(points: [number, number][], opts?: { startArrowHead?: string | null; endArrowHead?: string | null }): string;
 	addLine(points: [number, number][]): string;
+	addRect?(x: number, y: number, w: number, h: number): string;
 	createPNG?(template?: string, scale?: number, settings?: unknown, loader?: unknown, theme?: string, padding?: number): Promise<unknown>;
 	getElements(): El[];
 	getElement(id: string): El;
@@ -1142,6 +1143,24 @@ export default class ExcalidrawHotkeys extends Plugin {
 			name: "Practice the keys",
 			callback: () => void this.practice(),
 		});
+		this.addCommand({
+			id: "practice-skip",
+			name: "Skip this practice step",
+			checkCallback: (checking) => {
+				if (!this.practiceSkip || !this.practiceEl) return false;
+				if (!checking) this.practiceSkip();
+				return true;
+			},
+		});
+		this.addCommand({
+			id: "practice-stop",
+			name: "Stop the practice",
+			checkCallback: (checking) => {
+				if (!this.practiceStop) return false;
+				if (!checking) this.practiceStop();
+				return true;
+			},
+		});
 		this.registerView(WHATS_NEW_VIEW, (leaf) => new WhatsNewView(leaf));
 		this.addCommand({
 			id: "whats-new",
@@ -1162,6 +1181,8 @@ export default class ExcalidrawHotkeys extends Plugin {
 		this.statusEl = this.addStatusBarItem();
 		this.statusEl.addClass("ekh-status");
 		this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.updateStatus()));
+		// Ctrl+Tab, a tab click or a new drawing leaves the keyboard on the page: give it to the drawing.
+		this.registerEvent(this.app.workspace.on("active-leaf-change", (leaf) => this.focusDrawing(leaf)));
 		// The note picked last for each job follows a rename, or it stops coming first.
 		this.registerEvent(
 			this.app.vault.on("rename", (_file, old) => {
@@ -1326,6 +1347,31 @@ export default class ExcalidrawHotkeys extends Plugin {
 		// A key on the bare page (after Alt+Tab, for example) belongs to the drawing only if the keyboard
 		// was last in the drawing. Last in a side bar: the side bar keeps its keys.
 		return (target === doc || target === doc.body || target === doc.documentElement) && this.lastFocusInDrawing;
+	}
+
+	/**
+	 * A drawing became the active tab but the keyboard is on the bare page or the tab's frame, where
+	 * Excalidraw's own keys (arrows, Delete, tools) do nothing. Put it in the drawing. The drawing may
+	 * still be loading, so look again for a moment. Keys already somewhere else (a side bar, a pop-up,
+	 * the tab's title) stay there.
+	 */
+	private focusDrawing(leaf: WorkspaceLeaf | null) {
+		const view = leaf?.view;
+		if (!(view instanceof ItemView) || view.getViewType() !== "excalidraw") return;
+		const started = Date.now();
+		const tryFocus = () => {
+			if (this.app.workspace.getActiveViewOfType(ItemView) !== view) return;
+			const doc = view.containerEl.doc;
+			const a = doc.activeElement as HTMLElement | null;
+			const loose = !a || a === doc.body || a === doc.documentElement || a === view.containerEl || a === view.contentEl;
+			if (!loose || doc.querySelector(".modal-container, .menu, .suggestion-container")) return;
+			const drawing = view.contentEl.querySelector<HTMLElement>(".excalidraw");
+			if (drawing) {
+				drawing.focus({ preventScroll: true });
+				this.lastFocusInDrawing = true;
+			} else if (Date.now() - started < 3000) window.setTimeout(tryFocus, 100);
+		};
+		window.setTimeout(tryFocus, 30);
 	}
 
 	/** Null unless an Excalidraw drawing is active and no text is being typed. */
@@ -1704,6 +1750,8 @@ export default class ExcalidrawHotkeys extends Plugin {
 	private leader: LeaderNode | null = null;
 	private leaderPath: string[] = [];
 	private leaderKeys: string[] = [];
+	/** The menus above the one shown, so Escape and Backspace go back one step. */
+	private leaderUp: LeaderNode[] = [];
 
 	startLeader() {
 		const c = this.context();
@@ -1712,6 +1760,7 @@ export default class ExcalidrawHotkeys extends Plugin {
 		this.leader = this.leaderTree();
 		this.leaderPath = [];
 		this.leaderKeys = [];
+		this.leaderUp = [];
 		this.showLeader();
 	}
 
@@ -1730,7 +1779,7 @@ export default class ExcalidrawHotkeys extends Plugin {
 		]);
 		const path = ["Leader", ...this.leaderPath].join(" › ");
 		const lead = comboLabel(this.settings.toolKeys.leader || "");
-		const footer = this.leaderPath.length === 0 && lead ? `${lead} again: search. Esc: cancel.` : "Esc: cancel.";
+		const footer = this.leaderPath.length === 0 ? (lead ? `${lead} again: search. Esc: cancel.` : "Esc: cancel.") : "Esc: back.";
 		this.showPanel(path, rows, footer);
 	}
 
@@ -1741,7 +1790,16 @@ export default class ExcalidrawHotkeys extends Plugin {
 		const node = this.leader;
 		if (!node) return;
 		const combo = comboOf(e);
-		if (e.key === "Escape") return this.endLeader();
+		// Escape (or Backspace) goes back one menu; in the first menu it closes.
+		if (e.key === "Escape" || (e.key === "Backspace" && !e.ctrlKey && !e.altKey && !e.metaKey)) {
+			const up = this.leaderUp.pop();
+			if (!up) return this.endLeader();
+			this.leader = up;
+			this.leaderPath.pop();
+			this.leaderKeys.pop();
+			this.showLeader();
+			return;
+		}
 		if (this.leaderPath.length === 0 && combo.toUpperCase() === (this.settings.toolKeys.leader || "").toUpperCase()) {
 			this.endLeader();
 			this.openSearch();
@@ -1759,6 +1817,7 @@ export default class ExcalidrawHotkeys extends Plugin {
 		const [key, next] = hit;
 		this.leaderKeys.push(key);
 		if (next.children) {
+			this.leaderUp.push(node);
 			this.leader = next;
 			this.leaderPath.push(next.label);
 			this.showLeader();
@@ -1878,6 +1937,7 @@ export default class ExcalidrawHotkeys extends Plugin {
 				["F", leaf("Same fill", (c) => this.selectSimilar(c, "fill"))],
 				["T", leaf("Same type", (c) => this.selectSimilar(c, "type"))],
 				["S", leaf("Same style", (c) => this.selectSimilar(c, "style"))],
+				["A", leaf("Its arrows", (c) => this.selectArrows(c))],
 			]),
 			turn: menu("Turn, flip and lock", [
 				["E", leaf("Turn right 90°", (c) => this.turn(c, 90))],
@@ -2136,6 +2196,12 @@ export default class ExcalidrawHotkeys extends Plugin {
 		const leaf = ws.getLeavesOfType(WHATS_NEW_VIEW)[0] ?? ws.getLeaf("tab");
 		await leaf.setViewState({ type: WHATS_NEW_VIEW, active: true, state: { since } });
 		await ws.revealLeaf(leaf);
+		// The keyboard on the page, so arrows and Page Down scroll it and Tab reaches its button.
+		const page = leaf.view instanceof WhatsNewView ? leaf.view.contentEl : null;
+		if (page && !this.app.workspace.containerEl.doc.querySelector(".modal-container")) {
+			page.tabIndex = -1;
+			page.focus({ preventScroll: true });
+		}
 	}
 
 	/** On first start, offer the suggested keys, unless this plugin's keys are already set. */
@@ -2698,7 +2764,9 @@ export default class ExcalidrawHotkeys extends Plugin {
 	/** Add a box tied to the selected one (a child), or next to it (a sibling), then type in it. */
 	async grow(c: Ctx, sibling: boolean) {
 		const cur = this.currentStop(c);
-		if (!cur || !SHAPES.includes(cur.type)) return showInfo("Select a box first");
+		// Nothing selected: start with one box, so a drawing can begin without the mouse.
+		if (!cur) return this.firstBox(c);
+		if (!SHAPES.includes(cur.type)) return showInfo("Select a box first");
 		const from = sibling ? this.parentOf(c, cur) : cur;
 		const gap = this.settings.duplicateGap;
 		// Room for a few words, even when the box it grows from is small.
@@ -2751,6 +2819,48 @@ export default class ExcalidrawHotkeys extends Plugin {
 		await commitEA(ea, [copy.id]);
 		this.selectOnly(c, copy);
 		// Enter on a selected box opens its label in Excalidraw, so you can type at once.
+		await sleepMs(60);
+		excalidrawKey("Enter", "Enter");
+	}
+
+	/** A new box in the middle of the view, in your pen's style, clear of other shapes. Type its label at once. */
+	private async firstBox(c: Ctx) {
+		const ea = c.ea;
+		const api = ea.getExcalidrawAPI?.();
+		if (!api || !ea.addRect) return showInfo("Select a box first");
+		const st = api.getAppState() as unknown as Record<string, unknown> & { scrollX: number; scrollY: number; width: number; height: number; zoom: { value: number } };
+		const z = st.zoom.value;
+		const w = 160;
+		const h = 64;
+		const x = st.width / 2 / z - st.scrollX - w / 2;
+		let y = st.height / 2 / z - st.scrollY - h / 2;
+		const boxes = this.obstacles(c);
+		const gap = 20;
+		const hits = (top: number) => boxes.some((b) => b.x1 < x + w + gap && b.x2 > x - gap && b.y1 < top + h + gap && b.y2 > top - gap);
+		for (let n = 0; n < 40 && hits(y); n++) y += h + gap;
+		const str = (k: string, d: string) => {
+			const v = st[k];
+			return typeof v === "string" ? v : d;
+		};
+		const num = (k: string, d: number) => {
+			const v = st[k];
+			return typeof v === "number" ? v : d;
+		};
+		ea.clear?.();
+		Object.assign(ea.style, {
+			strokeColor: str("currentItemStrokeColor", "#1e1e1e"),
+			backgroundColor: str("currentItemBackgroundColor", "transparent"),
+			fillStyle: str("currentItemFillStyle", "solid"),
+			strokeWidth: num("currentItemStrokeWidth", 2),
+			strokeStyle: str("currentItemStrokeStyle", "solid"),
+			roughness: num("currentItemRoughness", 1),
+			opacity: num("currentItemOpacity", 100),
+			roundness: st.currentItemRoundness === "sharp" ? null : { type: 3 },
+		});
+		const id = ea.addRect(x, y, w, h);
+		await commitEA(ea, [id]);
+		const made = api.getSceneElementsIncludingDeleted().find((e: El) => e.id === id);
+		if (made) this.selectOnly(c, made);
 		await sleepMs(60);
 		excalidrawKey("Enter", "Enter");
 	}
@@ -2868,6 +2978,16 @@ export default class ExcalidrawHotkeys extends Plugin {
 		const hits = c.all.filter((e) => !e.isDeleted && !e.locked && !(e.type === "text" && e.containerId) && key(e) === want);
 		selectIds(c, hits.map((e) => e.id));
 		showInfo(`Selected ${hits.length} with the same ${by}`);
+	}
+
+	/** The arrows into and out of the selected shapes: the keyboard's way to pick an arrow. */
+	selectArrows(c: Ctx) {
+		const ids = new Set(this.mains(c).filter((e) => !LINEAR.includes(e.type)).map((e) => e.id));
+		if (ids.size === 0) return showInfo("Select a shape first");
+		const arrows = c.all.filter((a) => a.type === "arrow" && !a.isDeleted && (ids.has(a.startBinding?.elementId ?? "") || ids.has(a.endBinding?.elementId ?? "")));
+		if (arrows.length === 0) return showInfo("No arrows on this shape");
+		selectIds(c, arrows.map((a) => a.id));
+		showInfo(arrows.length === 1 ? "Selected its arrow" : `Selected ${arrows.length} arrows`);
 	}
 
 	// -----------------------------------------------------------------------
@@ -3212,7 +3332,7 @@ export default class ExcalidrawHotkeys extends Plugin {
 			fontFamily: typeof st?.currentItemFontFamily === "number" ? st.currentItemFontFamily : 5,
 			fontSize: 20,
 		});
-		const at = ea.getViewLastPointerPosition?.() ?? { x: 0, y: 0 };
+		const at = this.dropPoint(c);
 		// Draw the boxes first, then lay them out by their real size:
 		// each level one column, leaves stacked, a parent in the middle of its children.
 		const ids = tree.map((it) => {
@@ -3376,7 +3496,7 @@ export default class ExcalidrawHotkeys extends Plugin {
 			return id;
 		});
 		// A grid under the title, laid out by each card's real size: rows as tall as their tallest card.
-		const at = ea.getViewLastPointerPosition?.() ?? { x: 0, y: 0 };
+		const at = this.dropPoint(c);
 		const cols = Math.min(4, Math.ceil(Math.sqrt(cards.length)));
 		const gap = 24;
 		const els = cards.map((id) => ea.getElement(id));
@@ -3923,6 +4043,25 @@ export default class ExcalidrawHotkeys extends Plugin {
 	// -----------------------------------------------------------------------
 
 	private practiceEl: HTMLElement | null = null;
+	/** The running practice's Skip and Stop, for their commands. */
+	practiceSkip: (() => void) | null = null;
+	practiceStop: (() => void) | null = null;
+
+	/** The keys that step between shapes, short: "Shift+W, A, S or D". */
+	navKeys(): string {
+		const keys = ["nav-up", "nav-left", "nav-down", "nav-right"].map((id) => this.keyLabels(id)[0]).filter((k): k is string => !!k);
+		if (keys.length === 0) return "the arrow keys";
+		const shift = keys.every((k) => k.startsWith("Shift+"));
+		const parts = shift ? keys.map((k, i) => (i === 0 ? k : k.slice(6))) : keys;
+		return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} or ${parts[parts.length - 1]}`;
+	}
+
+	/** The command palette's key, for a hint like "Ctrl+P, then Skip". */
+	paletteKey(): string {
+		const hm = (this.app as AppInternals).hotkeyManager;
+		const keys = hm?.customKeys?.["command-palette:open"] ?? hm?.defaultKeys?.["command-palette:open"] ?? [];
+		return keys[0] ? hotkeyLabel(keys[0]) : "Command palette";
+	}
 
 	/** A short lesson in a new drawing: six steps, each checked as you do it. */
 	async practice() {
@@ -3973,7 +4112,7 @@ export default class ExcalidrawHotkeys extends Plugin {
 		];
 		const keySteps: { text: string; keys: string[]; done: (c: Ctx) => boolean }[] = [
 			{
-				text: `Click the box that says Start here. Press this key to make its line ${hueName(st.strokeColours[1]).toLowerCase()}.`,
+				text: `Select the box that says Start here: click it, or step to it with ${this.navKeys()}. Press this key to make its line ${hueName(st.strokeColours[1]).toLowerCase()}.`,
 				keys: this.keyLabels("stroke-colour-2"),
 				done: (c) => c.all.some((e) => !e.isDeleted && SHAPES.includes(e.type) && e.strokeColor === st.strokeColours[1]),
 			},
@@ -3988,7 +4127,7 @@ export default class ExcalidrawHotkeys extends Plugin {
 				done: (c) => c.all.filter((e) => !e.isDeleted && SHAPES.includes(e.type)).length >= 3,
 			},
 			{
-				text: "Click one box, then hold Shift and click another. Now press these keys one at a time. Their left edges line up.",
+				text: "Select two boxes: Shift+click them, or press Ctrl+A for all. Now press these keys one at a time. Their left edges line up.",
 				keys: this.keyLabels("leader:arrange").map((k) => `${k} then A`),
 				done: (c) => {
 					const xs = c.all.filter((e) => !e.isDeleted && SHAPES.includes(e.type)).map((e) => Math.round(e.x));
@@ -4001,7 +4140,7 @@ export default class ExcalidrawHotkeys extends Plugin {
 				done: (c) => c.all.some((e) => !e.isDeleted && SHAPES.includes(e.type) && e.backgroundColor && e.backgroundColor !== "transparent"),
 			},
 			{
-				text: "Select another box. Press this key to do your last change again.",
+				text: `Select another box: click it, or step to it with ${this.navKeys()}. Press this key to do your last change again.`,
 				keys: this.keyLabels("repeat"),
 				done: (c) => {
 					const fills = c.all.filter((e) => !e.isDeleted && SHAPES.includes(e.type) && e.backgroundColor && e.backgroundColor !== "transparent").map((e) => e.backgroundColor);
@@ -4018,18 +4157,20 @@ export default class ExcalidrawHotkeys extends Plugin {
 			this.practiceEl?.remove();
 			const host = view?.contentEl.querySelector<HTMLElement>(".excalidraw");
 			if (!host) return;
-			const card = host.createDiv({ cls: "Island ekh-practice" });
+			const card = host.createDiv({ cls: "Island ekh-practice", attr: { role: "dialog", "aria-label": "Practice" } });
 			card.addEventListener("pointerdown", (e) => e.preventDefault());
 			this.practiceEl = card;
+			// The buttons have commands too, so the keyboard can skip and stop without leaving the drawing.
+			const hint = (text: string) => {
+				if (steps === keySteps) card.createDiv({ cls: "ekh-practice-hint", text });
+			};
 			if (i >= steps.length) {
 				card.createDiv({ cls: "ekh-practice-step", text: "All done" });
 				card.createDiv({ cls: "ekh-practice-text", text: steps === keySteps ? "You know the main keys now. The guide shows the rest." : "Everything is under ⚡. The guide shows the rest." });
 				const row = card.createDiv({ cls: "ekh-practice-buttons" });
-				row.createEl("button", { text: "Open the guide", cls: "mod-cta" }).addEventListener("click", () => {
-					stop();
-					new GuideModal(this.app, this).open();
-				});
+				row.createEl("button", { text: "Open the guide", cls: "mod-cta" }).addEventListener("click", openGuide);
 				row.createEl("button", { text: "Close" }).addEventListener("click", stop);
+				hint(`Keys: ${this.paletteKey()}, then Open the guide or Stop the practice.`);
 				return;
 			}
 			const s = steps[i];
@@ -4047,11 +4188,18 @@ export default class ExcalidrawHotkeys extends Plugin {
 			else if (steps === keySteps) k.createSpan({ cls: "ekh-none", text: "No key yet. Set one in Settings, Hotkeys." });
 			else k.remove();
 			const row = card.createDiv({ cls: "ekh-practice-buttons" });
-			row.createEl("button", { text: "Skip" }).addEventListener("click", () => {
-				i++;
-				show();
-			});
+			row.createEl("button", { text: "Skip" }).addEventListener("click", skip);
 			row.createEl("button", { text: "Stop" }).addEventListener("click", stop);
+			hint(`Keys: ${this.paletteKey()}, then Skip this practice step or Stop the practice.`);
+		};
+		const skip = () => {
+			if (i >= steps.length) return;
+			i++;
+			show();
+		};
+		const openGuide = () => {
+			stop();
+			new GuideModal(this.app, this).open();
 		};
 		const timer = window.setInterval(() => {
 			// The practice drawing was closed, or another file opened in its tab: stop.
@@ -4068,7 +4216,13 @@ export default class ExcalidrawHotkeys extends Plugin {
 			window.clearInterval(timer);
 			this.practiceEl?.remove();
 			this.practiceEl = null;
+			if (this.practiceSkip === skip) this.practiceSkip = null;
+			if (this.practiceStop === stop) this.practiceStop = null;
 		};
+		// One practice at a time.
+		this.practiceStop?.();
+		this.practiceSkip = skip;
+		this.practiceStop = stop;
 		this.register(stop);
 		show();
 	}
@@ -4155,17 +4309,23 @@ export default class ExcalidrawHotkeys extends Plugin {
 		showInfo(`Saved stamp ${this.settings.stamps.length}: ${name}`);
 	}
 
+	/** Where new things land: at the mouse, or in the middle of the view when the mouse is away or not used. */
+	dropPoint(c: Ctx): { x: number; y: number } {
+		const st = c.ea.getExcalidrawAPI?.()?.getAppState();
+		const p = c.ea.getViewLastPointerPosition?.();
+		if (!st) return p ?? { x: 0, y: 0 };
+		const z = st.zoom.value;
+		const view = { x1: -st.scrollX, y1: -st.scrollY, x2: st.width / z - st.scrollX, y2: st.height / z - st.scrollY };
+		return p && p.x > view.x1 && p.x < view.x2 && p.y > view.y1 && p.y < view.y2 ? p : { x: (view.x1 + view.x2) / 2, y: (view.y1 + view.y2) / 2 };
+	}
+
 	/** Place a stamp at the mouse, or in the middle of the view when the mouse is away. */
 	dropStamp(c: Ctx, i: number) {
 		const stamp = this.settings.stamps[i];
 		if (!stamp) return showInfo(`Stamp ${i + 1} is empty. Select shapes and save a stamp first.`);
 		const api = c.ea.getExcalidrawAPI?.();
 		if (!api) return;
-		const st = api.getAppState();
-		const z = st.zoom.value;
-		const view = { x1: -st.scrollX, y1: -st.scrollY, x2: st.width / z - st.scrollX, y2: st.height / z - st.scrollY };
-		const p = c.ea.getViewLastPointerPosition?.();
-		const at = p && p.x > view.x1 && p.x < view.x2 && p.y > view.y1 && p.y < view.y2 ? p : { x: (view.x1 + view.x2) / 2, y: (view.y1 + view.y2) / 2 };
+		const at = this.dropPoint(c);
 		const w = Math.max(...stamp.els.map((e) => this.boxOf(e).x2));
 		const h = Math.max(...stamp.els.map((e) => this.boxOf(e).y2));
 		const ox = at.x - w / 2;
@@ -5512,6 +5672,7 @@ fitBar() {
 		add("map-to-note", "Put the mind map in a note as a list", "Mind map", (c) => this.mapToNote(c));
 		add("highlight-cards", "Highlights from a note as cards", "Mind map", (c) => this.highlightCards(c));
 		add("find-box", "Find a box by its words", "Select", (c) => this.findBox(c), [hk(["Alt", "Shift"], "Z")]);
+		add("select-arrows", "Select the arrows of the selected shapes", "Select", (c) => this.selectArrows(c));
 		add("sibling-up", "Move the box up among its siblings (mind map)", "Mind map", (c) => this.moveSibling(c, -1), [hk(["Alt"], "ArrowUp")]);
 		add("sibling-down", "Move the box down among its siblings (mind map)", "Mind map", (c) => this.moveSibling(c, 1), [hk(["Alt"], "ArrowDown")]);
 		add("level-up", "Move the box up a level (mind map)", "Mind map", (c) => this.moveLevel(c, true), [hk(["Alt"], "ArrowLeft")]);
@@ -5809,7 +5970,7 @@ class HotkeySettingTab extends PluginSettingTab {
 										desc: "Put back the suggested keys.",
 										action: () => {
 											this.plugin.settings.toolKeys = { ...DEFAULT_SETTINGS.toolKeys };
-											void this.plugin.saveSettings().then(() => this.update());
+											void this.plugin.saveSettings().then(() => this.redraw());
 										},
 									},
 								],
@@ -5859,7 +6020,7 @@ class HotkeySettingTab extends PluginSettingTab {
 										desc: "Put back the suggested letters.",
 										action: () => {
 											this.plugin.settings.leaderMenuKeys = {};
-											void this.plugin.saveSettings().then(() => this.update());
+											void this.plugin.saveSettings().then(() => this.redraw());
 										},
 									},
 									...LEADER_MENUS.map(
@@ -5900,7 +6061,8 @@ class HotkeySettingTab extends PluginSettingTab {
 										action: () =>
 											new CommandPickerModal(this.app, this.plugin, (id) => {
 												this.plugin.settings.leaderCustom.push({ keys: "", command: id });
-												void this.plugin.saveSettings().then(() => this.update());
+												// The keyboard goes to the new row's keys box: type them next.
+												void this.plugin.saveSettings().then(() => this.redraw(this.plugin.commandName(id), true));
 											}).open(),
 									},
 									...this.plugin.settings.leaderCustom.map(
@@ -5927,7 +6089,7 @@ class HotkeySettingTab extends PluginSettingTab {
 														.onClick(() =>
 															new CommandPickerModal(this.app, this.plugin, (id) => {
 																s.command = id;
-																void this.plugin.saveSettings().then(() => this.update());
+																void this.plugin.saveSettings().then(() => this.redraw(this.plugin.commandName(id), true));
 															}).open(),
 														),
 												);
@@ -5937,7 +6099,7 @@ class HotkeySettingTab extends PluginSettingTab {
 														.setTooltip("Remove")
 														.onClick(() => {
 															this.plugin.settings.leaderCustom.splice(i, 1);
-															void this.plugin.saveSettings().then(() => this.update());
+															void this.plugin.saveSettings().then(() => this.redraw());
 														}),
 												);
 											},
@@ -5994,7 +6156,7 @@ class HotkeySettingTab extends PluginSettingTab {
 													.setTooltip("Delete preset")
 													.onClick(() => {
 														this.plugin.settings.presets[i] = null;
-														void this.plugin.saveSettings().then(() => this.update());
+														void this.plugin.saveSettings().then(() => this.redraw());
 													}),
 											);
 										},
@@ -6013,7 +6175,7 @@ class HotkeySettingTab extends PluginSettingTab {
 												if (!this.plugin.settings.barCommands.includes(id)) this.plugin.settings.barCommands.push(id);
 												void this.plugin.saveSettings().then(() => {
 													this.plugin.updateBar();
-													this.update();
+													this.redraw(this.plugin.commandName(id));
 												});
 											}).open(),
 									},
@@ -6031,7 +6193,7 @@ class HotkeySettingTab extends PluginSettingTab {
 															this.plugin.settings.barCommands.splice(i, 1);
 															void this.plugin.saveSettings().then(() => {
 																this.plugin.updateBar();
-																this.update();
+																this.redraw();
 															});
 														}),
 												);
@@ -6102,7 +6264,7 @@ class HotkeySettingTab extends PluginSettingTab {
 														.setTooltip("Delete stamp")
 														.onClick(() => {
 															this.plugin.settings.stamps.splice(i, 1);
-															void this.plugin.saveSettings().then(() => this.update());
+															void this.plugin.saveSettings().then(() => this.redraw());
 														}),
 												);
 											},
@@ -6137,7 +6299,7 @@ class HotkeySettingTab extends PluginSettingTab {
 														.setTooltip("Delete macro")
 														.onClick(() => {
 															this.plugin.settings.macros[i] = null;
-															void this.plugin.saveSettings().then(() => this.update());
+															void this.plugin.saveSettings().then(() => this.redraw());
 														}),
 												);
 											},
@@ -6258,6 +6420,41 @@ class HotkeySettingTab extends PluginSettingTab {
 		return [...lean(all), keyboard];
 	}
 
+	/**
+	 * Draw the page again and keep the keyboard on the same row (the next one if it went away),
+	 * or on the row named `next`, in its text box when `typeIn`. Without this a redraw drops the
+	 * keyboard on the bare window.
+	 */
+	private redraw(next?: string, typeIn = false) {
+		const doc = this.containerEl.doc;
+		const a = doc.activeElement as HTMLElement | null;
+		const root = a?.closest<HTMLElement>(".vertical-tab-content-container") ?? doc.querySelector<HTMLElement>(".vertical-tab-content-container") ?? this.containerEl;
+		const rowsOf = () => Array.from(root.querySelectorAll<HTMLElement>(".setting-item"));
+		const nameOf = (r: Element) => r.querySelector(".setting-item-name")?.textContent ?? "";
+		const row = a?.closest<HTMLElement>(".setting-item") ?? null;
+		const at = row ? rowsOf().indexOf(row) : -1;
+		const name = next ?? (row ? nameOf(row) : "");
+		const wasTyping = !!a?.matches("input, textarea");
+		this.update();
+		if (at < 0 && !next) return;
+		let tries = 0;
+		const put = () => {
+			const rows = rowsOf();
+			const named = rows.filter((r) => nameOf(r) === name);
+			const target = named[named.length - 1] ?? (at >= 0 ? rows[Math.min(at, rows.length - 1)] : undefined);
+			if (!target) {
+				if (tries++ < 10) window.setTimeout(put, 50);
+				return;
+			}
+			const box = typeIn || wasTyping ? target.querySelector<HTMLElement>("input, textarea") : null;
+			const control = box ?? target.querySelector<HTMLElement>("button, input, select, textarea, .clickable-icon, [tabindex]");
+			const goal = control ?? target;
+			if (!goal.matches("button, input, select, textarea, [tabindex]")) goal.tabIndex = -1;
+			goal.focus();
+		};
+		window.setTimeout(put, 30);
+	}
+
 	/** A button that shows the tool's key; click it, then press a key or combo. */
 	private renderToolKey(setting: Setting, a: Action) {
 		const keys = this.plugin.settings.toolKeys;
@@ -6358,7 +6555,7 @@ class HotkeySettingTab extends PluginSettingTab {
 										.onClick(async () => {
 											list()[i] = defaults[i];
 											await this.plugin.saveSettings();
-											this.update();
+											this.redraw();
 										}),
 								);
 						},
@@ -6643,6 +6840,12 @@ class ListPickerModal<T> extends SuggestModal<{ label: string; hint: string; val
  * The guide as Markdown, from the same keys and menus the guide window shows.
  * Saved as a note from the guide, and used to make docs/guide.md for GitHub.
  */
+/** Where the bar's buttons are in the leader menu, for people who use keys. */
+function barKeys(p: ExcalidrawHotkeys): string {
+	const key = (id: string) => comboLabel(p.settings.leaderMenuKeys[id] ?? LEADER_MENUS.find((m) => m[0] === id)?.[2] ?? "");
+	return `With keys, all of it is in the leader menu: ${key("presets")} for presets, ${key("recent")} for recent colours.`;
+}
+
 function guideMarkdown(p: ExcalidrawHotkeys): string {
 	const keys = (id: string) => {
 		const tool = p.settings.toolKeys[id];
@@ -6665,7 +6868,7 @@ function guideMarkdown(p: ExcalidrawHotkeys): string {
 		`| ${keys("search")} | Search for any style or command in your own words, like blue dashed thick. |`,
 		"| `Alt+1` … `Alt+8` | Pen colours. Add Shift for fill colours. |",
 		`| ${keys("repeat")} | Do your last change again, on the next shape. |`,
-		`| ${keys("mind-child")} | On a box: add a connected box and type its label. Press again for the next one. |`,
+		`| ${keys("mind-child")} | On a box: add a connected box and type its label. Press again for the next one. Nothing selected: a first box. |`,
 		"",
 		"## One rule for every style key",
 		"",
@@ -6675,7 +6878,7 @@ function guideMarkdown(p: ExcalidrawHotkeys): string {
 		"",
 		"## The leader menu",
 		"",
-		lead ? `Press ${code(lead)}, then a letter, then the next. Esc cancels.` : "Give the leader key a key in Settings, Drawing keys.",
+		lead ? `Press ${code(lead)}, then a letter, then the next. Esc goes back one step.` : "Give the leader key a key in Settings, Drawing keys.",
 		"",
 	];
 	for (const [key, node] of p.leaderTree().children ?? new Map<string, LeaderNode>()) {
@@ -6705,7 +6908,7 @@ function guideMarkdown(p: ExcalidrawHotkeys): string {
 		"- Every change is one undo step. Ctrl+Z takes it back.",
 		"- Line up and spread keep a caption with its drawing, and a label with its box.",
 		"- Arrows leave from the sides that face each other, and curve like a hand-drawn map. Pick the arrow style in Settings, Moving and sizing.",
-		"- The bar at the bottom: click a preset to use it, right-click to save over it, + to save a new one.",
+		`- The bar at the bottom: click a preset to use it, right-click to save over it, + to save a new one. ${barKeys(p)}`,
 		"- Record a macro: leader, Q, R. Do the steps. Leader, Q, R again to stop.",
 		"",
 		"All commands and their keys: run **Show my hotkeys**.",
@@ -6761,7 +6964,7 @@ class GuideModal extends Modal {
 		row(this.keys("search"), "Search for any style or command in your own words, like blue dashed thick.");
 		row(["Alt+1 … 8"], "Pen colours. Add Shift for fill colours.");
 		row(this.keys("repeat"), "Do your last change again, on the next shape.");
-		row(this.keys("mind-child"), "On a box: add a connected box and type its label. Press again for the next one.");
+		row(this.keys("mind-child"), "On a box: add a connected box and type its label. Press again for the next one. Nothing selected: a first box.");
 
 		contentEl.createEl("h3", { text: "One rule for every style key" });
 		const rule = contentEl.createEl("ul");
@@ -6770,7 +6973,7 @@ class GuideModal extends Modal {
 		rule.createEl("li", { text: "Typing a text: the key changes that text." });
 
 		contentEl.createEl("h3", { text: "The leader menu" });
-		contentEl.createEl("p", { cls: "ekh-guide-note", text: lead ? `Press ${lead}, then a letter, then the next. Esc cancels.` : "Give the leader key a key in Settings, Drawing keys." });
+		contentEl.createEl("p", { cls: "ekh-guide-note", text: lead ? `Press ${lead}, then a letter, then the next. Esc goes back one step.` : "Give the leader key a key in Settings, Drawing keys." });
 		// Sidebar Jump moves over the menu's cards as they sit on screen.
 		const map = contentEl.createDiv({ cls: "ekh-guide-map", attr: { "data-sidebar-jump-grid": "" } });
 		for (const [key, node] of p.leaderTree().children ?? new Map<string, LeaderNode>()) {
@@ -6801,7 +7004,7 @@ class GuideModal extends Modal {
 		const tips = contentEl.createEl("ul");
 		tips.createEl("li", { text: "Every change is one undo step. Ctrl+Z takes it back." });
 		tips.createEl("li", { text: "Line up and spread keep a caption with its drawing, and a label with its box." });
-		tips.createEl("li", { text: "The bar at the bottom: click a preset to use it, right-click to save over it, + to save a new one." });
+		tips.createEl("li", { text: `The bar at the bottom: click a preset to use it, right-click to save over it, + to save a new one. ${barKeys(p)}` });
 		tips.createEl("li", { text: "Record a macro: leader, Q, R. Do the steps. Leader, Q, R again to stop." });
 
 		const bar = contentEl.createDiv({ cls: "modal-button-container" });
@@ -6828,6 +7031,12 @@ class GuideModal extends Modal {
 			setting?.open();
 			setting?.openTabById(p.manifest.id);
 		});
+		// Open at the top, with the keyboard on the page: arrows and Page Down read it, Tab reaches the buttons.
+		this.modalEl.tabIndex = -1;
+		window.setTimeout(() => {
+			this.modalEl.scrollTop = 0;
+			this.modalEl.focus({ preventScroll: true });
+		}, 0);
 	}
 
 	onClose() {
